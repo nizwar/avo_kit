@@ -152,7 +152,11 @@ internal fun LayoutEditor(state: GameLinkState, editor: EditorState) {
                 onLayout = { editor.settings = true },
                 onAdd = { adding = true },
                 onDone = state::finishEditing,
-                hint = !editor.changed,
+                hint = when {
+                    controls.isEmpty() -> R.string.gamelink_edit_hint_empty
+                    editor.changed -> null
+                    else -> R.string.gamelink_edit_hint
+                },
             )
         }
         if (choosing && control != null) KeyPicker(editor, control) { choosing = false }
@@ -263,13 +267,13 @@ private fun Bar(
     onLayout: () -> Unit,
     onAdd: () -> Unit,
     onDone: () -> Unit,
-    /** How to edit, until something was. */
-    hint: Boolean,
+    /** What to do first, until something was done. */
+    hint: Int?,
 ) {
     val look = LocalGameLinkLook.current
     Column(
         modifier
-            .widthIn(max = 420.dp)
+            .widthIn(max = 480.dp)
             .clip(look.panelShape)
             .background(look.panel)
             .border(1.dp, look.hairline, look.panelShape)
@@ -294,7 +298,7 @@ private fun Bar(
                 true,
             )
         }
-        if (hint) Label(stringResource(R.string.gamelink_edit_hint), look.small, look.textSecondary, align = TextAlign.Center)
+        if (hint != null) Label(stringResource(hint), look.small, look.textSecondary, align = TextAlign.Center)
     }
 }
 

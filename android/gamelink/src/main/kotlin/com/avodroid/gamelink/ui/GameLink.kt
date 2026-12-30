@@ -51,6 +51,7 @@ object GameLinkTags {
     const val CANCEL = "gamelink_cancel"
     const val ADD = "gamelink_add"
     const val LAYOUT = "gamelink_layout"
+    const val CUSTOM = "gamelink_custom"
     const val CLOSE = "gamelink_close"
 
     fun control(id: String) = "gamelink_control_$id"

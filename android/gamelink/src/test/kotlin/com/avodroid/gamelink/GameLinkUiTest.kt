@@ -237,6 +237,53 @@ class GameLinkUiTest {
     }
 
     @Test
+    fun customStartsEmptyAndPressesTheKeysChosen() {
+        show()
+        // Nothing added: nothing kept, and back to the choice.
+        tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.EDITOR).assertIsDisplayed()
+        compose.onNodeWithText("Tap Add for your first button or stick.").assertIsDisplayed()
+        tag(GameLinkTags.DONE).performClick()
+        tag(GameLinkTags.PICKER).assertIsDisplayed()
+        assertTrue(store.own.value.isEmpty())
+
+        tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.ADD).performClick()
+        compose.onNodeWithText("Stick").performClick()
+        tag(GameLinkTags.CLOSE).performClick()
+        repeat(2) {
+            tag(GameLinkTags.ADD).performClick()
+            compose.onNodeWithText("Button").performClick()
+            tag(GameLinkTags.CLOSE).performClick()
+        }
+        val (stick, first, second) = state.editor!!.shown
+        assertTrue("$stick", stick.x < 0.5f)
+        assertNotEquals("one behind the other", first.x to first.y, second.x to second.y)
+        // Two keys at once on one button.
+        tag(GameLinkTags.control(second.id)).performClick()
+        tag(GameLinkTags.KEYS).performScrollTo().performClick()
+        tag("key:Space").performScrollTo().performClick()
+        tag("key:Command").performScrollTo().performClick()
+        tag("key:Q").performScrollTo().performClick()
+        tag(GameLinkTags.DONE).performClick()
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.DONE).performClick()
+
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        val kept = store.own.value.single()
+        assertEquals("Custom", kept.name)
+        assertEquals(kept.id, store.played.value)
+        tag(GameLinkTags.PLAY).performTouchInput { down(Offset(second.x * width, second.y * height)) }
+        assertEquals(setOf("Command", "Q"), sink.keys)
+        tag(GameLinkTags.PLAY).performTouchInput { up() }
+        assertTrue(sink.keys.isEmpty())
+        // The next one has a name of its own.
+        compose.runOnIdle { state.pick() }
+        tag(GameLinkTags.CUSTOM).performClick()
+        assertEquals("Custom 2", state.editor!!.draft.name)
+    }
+
+    @Test
     fun cancelAsksOnlyWhenSomethingChanged() {
         show(Store(played = GameTemplates.ARROWS))
         compose.runOnIdle { state.edit() }

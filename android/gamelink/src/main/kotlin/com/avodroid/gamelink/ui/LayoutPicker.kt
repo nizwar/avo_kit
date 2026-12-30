@@ -73,8 +73,16 @@ internal fun LayoutPicker(state: GameLinkState) {
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Label(stringResource(R.string.gamelink_layouts), look.title, look.text, Modifier.weight(1f).semantics { heading() })
+            look.Button(
+                "+ " + stringResource(R.string.gamelink_custom),
+                state::create,
+                Modifier.testTag(GameLinkTags.CUSTOM),
+                GameLinkLook.ButtonKind.SECONDARY,
+                true,
+            )
             look.Button(
                 stringResource(R.string.gamelink_close),
                 state::closePicker,

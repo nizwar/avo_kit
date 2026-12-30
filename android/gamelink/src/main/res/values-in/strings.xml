@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gamelink_copy_name">%1$s saya</string>
-    <string name="gamelink_template_shooter">Tembak-tembakan</string>
+    <string name="gamelink_template_shooter">Menembak</string>
     <string name="gamelink_template_adventure">Petualangan</string>
     <string name="gamelink_template_arrows">Tombol Panah</string>
     <string name="gamelink_template_driving">Balapan</string>
@@ -58,6 +58,7 @@
     <string name="gamelink_done">Selesai</string>
     <string name="gamelink_cancel">Batal</string>
     <string name="gamelink_layouts">Tata Letak</string>
+    <string name="gamelink_custom">Custom</string>
     <string name="gamelink_layouts_mine">Tata letak saya</string>
     <string name="gamelink_layouts_keyboard">Keyboard dan mouse</string>
     <string name="gamelink_layouts_controller">Controller</string>
@@ -73,6 +74,7 @@
     <string name="gamelink_add">Tambah</string>
     <string name="gamelink_layout">Tata Letak</string>
     <string name="gamelink_add_full">Satu tata letak memuat paling banyak %1$d kontrol.</string>
+    <string name="gamelink_edit_hint_empty">Ketuk Tambah untuk tombol atau stik pertama Anda.</string>
     <string name="gamelink_edit_hint">Seret kontrol untuk memindahkannya. Ketuk untuk mengubahnya.</string>
     <string name="gamelink_discard_question">Buang perubahan Anda?</string>
     <string name="gamelink_discard">Buang</string>

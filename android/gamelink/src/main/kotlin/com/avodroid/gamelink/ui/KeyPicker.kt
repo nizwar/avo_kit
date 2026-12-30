@@ -91,7 +91,7 @@ internal fun KeyPicker(editor: EditorState, control: GameControl, onDone: () -> 
     Column(
         Modifier
             .fillMaxSize()
-            .background(look.ground.copy(alpha = 0.97f))
+            .background(look.ground)
             .pointerInput(Unit) { detectTapGestures { } }
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
     ) {

@@ -59,6 +59,7 @@
     <string name="gamelink_done">Done</string>
     <string name="gamelink_cancel">Cancel</string>
     <string name="gamelink_layouts">Layouts</string>
+    <string name="gamelink_custom">Custom</string>
     <string name="gamelink_layouts_mine">My layouts</string>
     <string name="gamelink_layouts_keyboard">Keyboard and mouse</string>
     <string name="gamelink_layouts_controller">Controllers</string>
@@ -74,6 +75,7 @@
     <string name="gamelink_add">Add</string>
     <string name="gamelink_layout">Layout</string>
     <string name="gamelink_add_full">A layout holds up to %1$d controls.</string>
+    <string name="gamelink_edit_hint_empty">Tap Add for your first button or stick.</string>
     <string name="gamelink_edit_hint">Drag a control to move it. Tap it to change it.</string>
     <string name="gamelink_discard_question">Discard your changes?</string>
     <string name="gamelink_discard">Discard</string>

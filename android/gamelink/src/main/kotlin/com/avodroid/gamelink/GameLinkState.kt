@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Game Link on one screen: which layout is played, picked or edited, and when
@@ -189,8 +190,13 @@ class GameLinkState(
     /** "My Shooter", then "My Shooter 2". */
     private fun copyName(name: String): String {
         val taken = own.map { it.name }.toSet()
-        val mine = if (name in taken) name else context.getString(R.string.gamelink_copy_name, name)
-        val base = mine.take(GameLayout.MAX_NAME - 3)
+        return freeName(if (name in taken) name else context.getString(R.string.gamelink_copy_name, name))
+    }
+
+    /** [name], or with a number when one of the player's own has it. */
+    private fun freeName(name: String): String {
+        val taken = own.map { it.name }.toSet()
+        val base = name.take(GameLayout.MAX_NAME - 3)
         return if (base !in taken) base else (2..GameLayout.MAX_LAYOUTS + 2).map { "$base $it" }.first { it !in taken }
     }
 
@@ -206,10 +212,19 @@ class GameLinkState(
         sync()
     }
 
+    /** Edits a layout with nothing on it yet; Done keeps it once it has a control. */
+    internal fun create() {
+        if (!on || isFull()) return
+        editor = EditorState(GameLayout(GameControl.newId(), freeName(context.getString(R.string.gamelink_custom))))
+        screen = Screen.EDIT
+        sync()
+    }
+
     /** Keeps the edited layout and plays it. */
     internal fun finishEditing() {
         val edited = editor ?: return
         val result = edited.result()
+        if (result.controls.isEmpty() && own.none { it.id == result.id }) return dropEditing()
         editor = null
         own = if (own.any { it.id == result.id }) own.map { if (it.id == result.id) result else it } else own + result
         scope.launch {
@@ -369,11 +384,12 @@ internal class EditorState(private val original: GameLayout) {
             GameControl.Type.MOUSE_AREA -> 0.5f to 0.8f
             GameControl.Type.TOUCHPAD -> 0.3f to 0.3f
         }
+        val (x, y) = freePlace(type)
         val control = GameControl(
             GameControl.newId(),
             type,
-            0.5f,
-            0.5f,
+            x,
+            y,
             size.first,
             size.second,
             opacity = if (type == GameControl.Type.MOUSE_AREA) GameControl.MIN_OPACITY else GameControl.DEFAULT_OPACITY,
@@ -388,6 +404,22 @@ internal class EditorState(private val original: GameLayout) {
         settings = false
         selected = control.id
     }
+
+    /** Where a thumb reaches and nothing is yet, so one added after another doesn't hide it; else the middle. */
+    private fun freePlace(type: GameControl.Type): Pair<Float, Float> {
+        val places = when (type) {
+            GameControl.Type.BUTTON -> BUTTON_PLACES
+            GameControl.Type.STICK, GameControl.Type.DPAD -> STICK_PLACES
+            GameControl.Type.MOUSE_AREA, GameControl.Type.TOUCHPAD -> emptyList()
+        }
+        return places.firstOrNull { (x, y) ->
+            shown.none { !it.type.isArea && abs(it.x - x) < reach(type, it.type, 0.10f) && abs(it.y - y) < reach(type, it.type, 0.20f) }
+        } ?: (0.5f to 0.5f)
+    }
+
+    /** How near two controls may stand, as a share of the screen: [buttons] for two buttons, more with a stick. */
+    private fun reach(a: GameControl.Type, b: GameControl.Type, buttons: Float): Float =
+        buttons * (1 + listOf(a, b).count { it != GameControl.Type.BUTTON } * 0.6f)
 
     /** Another one like [id], a little to its side. */
     fun duplicate(id: String) {
@@ -404,4 +436,12 @@ internal class EditorState(private val original: GameLayout) {
     }
 
     fun result(): GameLayout = draft.sanitized().let { if (it.name.isEmpty()) it.copy(name = original.name) else it }
+
+    private companion object {
+        val BUTTON_PLACES = listOf(
+            0.88f to 0.74f, 0.76f to 0.84f, 0.76f to 0.58f, 0.88f to 0.48f, 0.64f to 0.74f, 0.64f to 0.50f,
+            0.88f to 0.20f, 0.76f to 0.20f, 0.12f to 0.20f, 0.24f to 0.20f, 0.36f to 0.84f, 0.50f to 0.84f,
+        )
+        val STICK_PLACES = listOf(0.16f to 0.64f, 0.84f to 0.64f, 0.38f to 0.72f, 0.62f to 0.72f)
+    }
 }
