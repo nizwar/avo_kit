@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- why: a control's short vibration as it is tapped (GameVibration); the player can turn it off -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+</manifest>

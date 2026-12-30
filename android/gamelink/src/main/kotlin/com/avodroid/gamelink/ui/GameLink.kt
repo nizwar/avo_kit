@@ -1,6 +1,5 @@
 package com.avodroid.gamelink.ui
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -26,7 +24,6 @@ import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +50,7 @@ object GameLinkTags {
     const val LAYOUT = "gamelink_layout"
     const val CUSTOM = "gamelink_custom"
     const val CLOSE = "gamelink_close"
+    const val VIBRATE = "gamelink_vibrate"
 
     fun control(id: String) = "gamelink_control_$id"
 
@@ -98,11 +96,6 @@ internal fun playArea(width: Int, height: Int): GameEngine.Area {
 
 @Composable
 private fun PlayLayer(state: GameLinkState) {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        state.onPress = { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
-        onDispose { state.onPress = {} }
-    }
     // A tap's press ends, and a stick moves the mouse, frame by frame.
     LaunchedEffect(state.ticking) {
         while (state.ticking) {
@@ -168,6 +161,8 @@ private fun PlayedControl(state: GameLinkState, engine: GameEngine, control: Gam
                 }
             },
     ) {
+        // Nothing over the game where the finger aims; the editor shows where it is.
+        if (control.type == GameControl.Type.MOUSE_AREA) return@Box
         ControlFace(
             control,
             engine.layout.pad,

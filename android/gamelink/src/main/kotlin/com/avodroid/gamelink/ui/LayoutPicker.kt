@@ -99,6 +99,16 @@ internal fun LayoutPicker(state: GameLinkState) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.full) note { stringResource(R.string.gamelink_full, GameLayout.MAX_LAYOUTS) }
+            if (state.canVibrate) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SwitchRow(
+                        stringResource(R.string.gamelink_vibrate),
+                        state.vibrates,
+                        state::vibrate,
+                        Modifier.testTag(GameLinkTags.VIBRATE),
+                    )
+                }
+            }
             fun cards(layouts: List<GameLayout>) = items(layouts, key = { it.id }) { layout ->
                 LayoutCard(state, layout, open == layout.id, onOpen = { open = if (it) layout.id else null })
             }

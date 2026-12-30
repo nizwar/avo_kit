@@ -2,6 +2,7 @@ package com.avodroid.gamelink
 
 import android.content.Context
 import android.os.Looper
+import android.os.Vibrator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,6 +76,12 @@ class GameLinkUiTest {
 
         override suspend fun setPlayed(id: String) {
             played.value = id
+        }
+
+        override val vibrates = MutableStateFlow(true)
+
+        override suspend fun setVibrates(on: Boolean) {
+            vibrates.value = on
         }
     }
 
@@ -158,6 +167,79 @@ class GameLinkUiTest {
         assertEquals(setOf("Space"), sink.keys)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
         assertTrue(sink.keys.isEmpty())
+    }
+
+    @Test
+    fun fireAndSwipeWithOneThumb() {
+        show(Store(played = GameTemplates.SHOOTER))
+        tag(GameLinkTags.PLAY).performTouchInput {
+            down(1, Offset(0.14f * width, 0.66f * height - 60))
+            down(2, Offset(0.90f * width, 0.60f * height))
+            repeat(5) { moveBy(2, Offset(-20f, 4f)) }
+        }
+        assertEquals("walking", setOf("W"), sink.keys)
+        assertEquals("firing", 1, sink.buttons)
+        assertTrue("aiming: ${sink.movedX}, ${sink.movedY}", sink.movedX < -90 * 4 && sink.movedY > 0)
+        tag(GameLinkTags.PLAY).performTouchInput { up(2) }
+        assertEquals(0, sink.buttons)
+        assertEquals(setOf("W"), sink.keys)
+    }
+
+    /** Off the button, over others, over the stick, out of the mouse area, off the screen: held until the finger lifts. */
+    @Test
+    fun aButtonStaysHeldWhereverItsFingerGoes() {
+        show(Store(played = GameTemplates.SHOOTER))
+        fun swipe(vararg way: Pair<Float, Float>) = way.forEach { (x, y) ->
+            tag(GameLinkTags.PLAY).performTouchInput {
+                advanceEventTime(500)
+                moveTo(1, Offset(x * width, y * height))
+            }
+        }
+
+        val way = arrayOf(0.78f to 0.52f, 0.68f to 0.64f, 0.45f to 0.3f, 0.14f to 0.66f, 0.05f to 0.28f, 0.6f to -0.1f, 1.1f to 0.5f)
+        tag(GameLinkTags.PLAY).performTouchInput { down(1, Offset(0.90f * width, 0.60f * height)) }
+        swipe(*way)
+        assertEquals("one press, nothing else", listOf("mouse:1"), sink.log.filter { it != "releaseAll" })
+        tag(GameLinkTags.PLAY).performTouchInput { up(1) }
+        assertEquals(listOf("mouse:1", "mouse:0"), sink.log.filter { it != "releaseAll" })
+
+        sink.log.clear()
+        compose.onNodeWithContentDescription("Jump").performTouchInput { down(1, center) }
+        swipe(*way)
+        assertEquals(setOf("Space"), sink.keys)
+        tag(GameLinkTags.PLAY).performTouchInput { up(1) }
+        assertEquals(listOf("+Space", "-Space"), sink.log)
+    }
+
+    @Test
+    fun aTapVibratesUntilThePlayerTurnsItOff() {
+        show()
+        val motor = shadowOf((compose.activity as Context).getSystemService(Vibrator::class.java))
+
+        fun tapJump(): Boolean {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+            val before = motor.isVibrating
+            compose.onNodeWithContentDescription("Jump").performTouchInput { down(center) }
+            val now = motor.isVibrating
+            compose.onNodeWithContentDescription("Jump").performTouchInput { up() }
+            return !before && now
+        }
+        tag(GameLinkTags.VIBRATE).assertIsOn()
+        tag(GameLinkTags.card(GameTemplates.SHOOTER)).performClick()
+        assertTrue(tapJump())
+        compose.runOnIdle { state.pick() }
+        tag(GameLinkTags.VIBRATE).performClick()
+        tag(GameLinkTags.VIBRATE).assertIsOff()
+        assertFalse(store.vibrates.value)
+        tag(GameLinkTags.CLOSE).performClick()
+        assertFalse(tapJump())
+        // Back on, it is felt at once.
+        compose.runOnIdle { state.pick() }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertFalse(motor.isVibrating)
+        tag(GameLinkTags.VIBRATE).performClick()
+        assertTrue(motor.isVibrating)
+        assertTrue(store.vibrates.value)
     }
 
     @Test

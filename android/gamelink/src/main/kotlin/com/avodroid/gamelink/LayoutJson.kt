@@ -103,7 +103,7 @@ object LayoutJson {
             },
             hold = json.optBoolean("hold"),
             directions = Directions.entries.firstOrNull { it.token == json.optString("directions") } ?: Directions.WASD,
-            speed = json.float("speed", 1f),
+            speed = json.float("speed", GameControl.defaultSpeed(type)),
             tapClicks = json.optBoolean("tapClicks", true),
         )
     }

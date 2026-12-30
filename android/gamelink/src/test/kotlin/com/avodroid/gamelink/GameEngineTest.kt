@@ -123,6 +123,65 @@ class GameEngineTest {
     }
 
     @Test
+    fun aButtonOverTheMouseAreaAimsWhileItIsPressed() {
+        val engine = keyboard(
+            GameControl("look", Type.MOUSE_AREA, 0.75f, 0.5f, 0.5f, 1f, speed = 2f),
+            button("fire", 0.9f, "mouse:left"),
+            button("run", 0.7f, "key:Shift", hold = true),
+            button("jump", 0.1f, "key:Space"),
+        )
+        engine.down(1, 720f, 180f, 0)
+        // A thumb rolling on the button only presses.
+        engine.move(1, 723f, 180f)
+        assertEquals(0f, sink.movedX, 0f)
+        assertEquals(1, sink.buttons)
+        // What is beyond that counts, and every bit after it, off the button as well.
+        engine.move(1, 734f, 180f)
+        assertEquals(10 * GameEngine.POINTS_PER_DP * 2, sink.movedX, 0.01f)
+        engine.move(1, 733f, 100f)
+        assertEquals(9 * GameEngine.POINTS_PER_DP * 2, sink.movedX, 0.01f)
+        assertEquals(-80 * GameEngine.POINTS_PER_DP * 2, sink.movedY, 0.01f)
+        assertEquals("still firing", 1, sink.buttons)
+        // Another finger aims at the same time.
+        engine.down(2, 500f, 60f, 10)
+        engine.move(2, 520f, 60f)
+        assertEquals(29 * GameEngine.POINTS_PER_DP * 2, sink.movedX, 0.01f)
+        assertEquals(1, sink.buttons)
+        engine.up(1, 900)
+        assertEquals(0, sink.buttons)
+        engine.up(2, 900)
+        // One that stays held keeps held after the swipe.
+        engine.down(3, 560f, 180f, 1000)
+        engine.move(3, 580f, 180f)
+        engine.up(3, 1300)
+        assertEquals(setOf("Shift"), sink.keys)
+        val before = sink.movedX
+        // Beside the area a button only presses.
+        engine.down(4, 80f, 180f, 2000)
+        engine.move(4, 200f, 180f)
+        assertEquals(before, sink.movedX, 0f)
+        assertEquals(setOf("Shift", "Space"), sink.keys)
+    }
+
+    @Test
+    fun aTapIsFeltAndASwipeIsNot() {
+        var felt = 0
+        val engine = keyboard(GameControl("look", Type.MOUSE_AREA, 0.5f, 0.5f, 1f, 1f), button("fire", 0.9f, "mouse:left"))
+        engine.onPress = { felt++ }
+        engine.down(1, 720f, 180f, 0)
+        engine.move(1, 760f, 180f)
+        engine.up(1, 90)
+        assertEquals(1, felt)
+        engine.down(1, 200f, 100f, 1000)
+        engine.move(1, 260f, 100f)
+        engine.up(1, 1090)
+        assertEquals(1, felt)
+        engine.down(1, 200f, 100f, 2000)
+        engine.up(1, 2090)
+        assertEquals(2, felt)
+    }
+
+    @Test
     fun aStickCanMoveTheMouseAsLongAsItIsPushed() {
         val engine = keyboard(GameControl("look", Type.STICK, 0.5f, 0.5f, 160f, directions = Directions.MOUSE))
         engine.down(1, 480f, 180f, 0)

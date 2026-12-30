@@ -59,6 +59,7 @@
     <string name="gamelink_cancel">Batal</string>
     <string name="gamelink_layouts">Tata Letak</string>
     <string name="gamelink_custom">Custom</string>
+    <string name="gamelink_vibrate">Getar saat diketuk</string>
     <string name="gamelink_layouts_mine">Tata letak saya</string>
     <string name="gamelink_layouts_keyboard">Keyboard dan mouse</string>
     <string name="gamelink_layouts_controller">Controller</string>
@@ -100,7 +101,7 @@
     <string name="gamelink_width">Lebar</string>
     <string name="gamelink_height">Tinggi</string>
     <string name="gamelink_opacity">Kejernihan</string>
-    <string name="gamelink_speed">Kecepatan</string>
+    <string name="gamelink_speed">Sensitivitas</string>
     <string name="gamelink_percent">%1$d%%</string>
     <string name="gamelink_times">%1$s×</string>
     <string name="gamelink_tab_keyboard">Keyboard</string>

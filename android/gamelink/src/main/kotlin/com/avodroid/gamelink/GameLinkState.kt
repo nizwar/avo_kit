@@ -70,8 +70,14 @@ class GameLinkState(
     internal var full by mutableStateOf(false)
         private set
 
-    /** A control went down (haptics). */
-    internal var onPress: () -> Unit = {}
+    private val vibration = GameVibration(context)
+
+    /** The phone has a motor: there is something to switch. */
+    internal val canVibrate: Boolean get() = vibration.works
+
+    /** A tapped control vibrates. */
+    internal var vibrates by mutableStateOf(true)
+        private set
 
     private var area = GameEngine.Area(0f, 0f, 0f, 0f)
     private var isCovered = false
@@ -92,6 +98,7 @@ class GameLinkState(
                 before = ids
             }
         }
+        scope.launch { store.vibrates.collect { vibrates = it } }
     }
 
     // MARK: The host
@@ -198,6 +205,13 @@ class GameLinkState(
         val taken = own.map { it.name }.toSet()
         val base = name.take(GameLayout.MAX_NAME - 3)
         return if (base !in taken) base else (2..GameLayout.MAX_LAYOUTS + 2).map { "$base $it" }.first { it !in taken }
+    }
+
+    /** Turning it on shows at once how it feels. */
+    internal fun vibrate(on: Boolean) {
+        vibrates = on
+        if (on) vibration.click()
+        scope.launch { store.setVibrates(on) }
     }
 
     // MARK: Editing
@@ -319,7 +333,7 @@ class GameLinkState(
         engine = next?.let { played ->
             GameEngine(played, sink, density).also {
                 it.area = area
-                it.onPress = { onPress() }
+                it.onPress = { if (vibrates) vibration.click() }
             }
         }
         sync()

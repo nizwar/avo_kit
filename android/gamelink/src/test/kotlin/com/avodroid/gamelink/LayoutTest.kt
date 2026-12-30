@@ -89,6 +89,22 @@ class LayoutTest {
     }
 
     @Test
+    fun aMouseAreaStartsAtFourAndGoesHigher() {
+        assertEquals(4f, GameControl("look", Type.MOUSE_AREA, 0.5f, 0.5f, 1f).speed, 0f)
+        for (area in GameTemplates.all.flatMap { it.controls }.filter { it.type == Type.MOUSE_AREA }) assertEquals(4f, area.speed, 0f)
+        assertEquals(1f, GameControl("move", Type.STICK, 0.5f, 0.5f, 148f, directions = Directions.MOUSE).speed, 0f)
+        fun kept(speed: Float) =
+            GameLayout("a", "A", controls = listOf(GameControl("look", Type.MOUSE_AREA, 0.5f, 0.5f, 1f, speed = speed)))
+                .let { LayoutJson.read(LayoutJson.write(listOf(it))).single().controls.single().speed }
+        // One the player set stays, and it has room above the start.
+        assertEquals(1f, kept(1f), 0f)
+        assertEquals(7.5f, kept(7.5f), 0f)
+        assertEquals(10f, kept(99f), 0f)
+        val old = """{"layouts":[{"id":"a","controls":[{"id":"1","type":"mouseArea"}]}]}"""
+        assertEquals(4f, LayoutJson.read(old).single().controls.single().speed, 0f)
+    }
+
+    @Test
     fun aTouchpadAndItsSensorsNeedAPlayStationController() {
         val playStation = GameTemplates.byId(GameTemplates.PLAYSTATION_5)!!
         assertTrue(playStation.controls.any { it.type == Type.TOUCHPAD })

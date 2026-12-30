@@ -434,7 +434,7 @@ private fun ControlPanel(editor: EditorState, control: GameControl, onChoose: ()
         Type.TOUCHPAD -> Unit
     }
     if (control.type == Type.MOUSE_AREA || (control.type == Type.STICK && control.directions == Directions.MOUSE)) {
-        SpeedRow(control.speed) { speed -> change { it.copy(speed = speed) } }
+        SpeedRow(control.speed, GameControl.speeds(control.type)) { speed -> change { it.copy(speed = speed) } }
     }
     val sizes = GameControl.sizes(control.type)
     if (control.type.isArea) {
@@ -445,8 +445,11 @@ private fun ControlPanel(editor: EditorState, control: GameControl, onChoose: ()
             change { it.copy(width = size, height = size) }
         }
     }
-    PercentRow(stringResource(R.string.gamelink_opacity), control.opacity, GameControl.MIN_OPACITY..1f) { opacity ->
-        change { it.copy(opacity = opacity) }
+    // A mouse area isn't drawn while playing.
+    if (control.type != Type.MOUSE_AREA) {
+        PercentRow(stringResource(R.string.gamelink_opacity), control.opacity, GameControl.MIN_OPACITY..1f) { opacity ->
+            change { it.copy(opacity = opacity) }
+        }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         look.Button(
@@ -509,7 +512,7 @@ private fun LayoutPanel(state: GameLinkState, editor: EditorState) {
         }
     }
     if (motion.use == GameMotion.Use.LOOK || motion.use == GameMotion.Use.STEER) {
-        SpeedRow(motion.speed) { speed -> editor.change { it.copy(motion = it.motion.copy(speed = speed)) } }
+        SpeedRow(motion.speed, GameMotion.SPEEDS) { speed -> editor.change { it.copy(motion = it.motion.copy(speed = speed)) } }
     }
     if (motion.use == GameMotion.Use.LOOK) {
         SwitchRow(
@@ -542,10 +545,10 @@ private fun TextRow(title: String, text: String, longest: Int, placeholder: Stri
 }
 
 @Composable
-private fun SpeedRow(speed: Float, onChange: (Float) -> Unit) = SliderRow(
+private fun SpeedRow(speed: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) = SliderRow(
     stringResource(R.string.gamelink_speed),
     speed,
-    GameControl.SPEEDS,
+    range,
     0.1f,
     stringResource(R.string.gamelink_times, String.format(Locale.getDefault(), "%.1f", speed)),
     onChange = onChange,

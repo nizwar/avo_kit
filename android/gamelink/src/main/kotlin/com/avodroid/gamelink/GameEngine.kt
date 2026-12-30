@@ -13,6 +13,8 @@ import kotlin.math.sqrt
  *
  * - A finger belongs to the control it came down on until it lifts, wherever
  *   it goes. The topmost control wins; the areas lie under all others.
+ * - A button over a mouse area aims too: swiping from it moves the mouse while
+ *   it stays pressed.
  * - Two controls pressing the same key count: it goes up with the last one.
  * - [cancel] lets go of everything, and every way out of playing calls it.
  */
@@ -22,15 +24,26 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
 
     var area = Area(0f, 0f, 0f, 0f)
 
-    /** A control went down: the host gives a tap of haptics. */
+    /** A control was tapped: time for a short vibration. */
     var onPress: () -> Unit = {}
 
-    private class Finger(val control: GameControl, val startX: Float, val startY: Float, val downAt: Long, val slot: Int) {
+    private class Finger(
+        val control: GameControl,
+        val startX: Float,
+        val startY: Float,
+        val downAt: Long,
+        val slot: Int,
+        /** The mouse area this finger moves the mouse with: its control, or the one under the button it is on. */
+        val aim: GameControl?,
+    ) {
         var x = startX
         var y = startY
 
         /** Moved further than a tap does. */
         var moved = false
+
+        /** Swiping from a button: far enough that it isn't the press itself. */
+        var swiping = false
     }
 
     private class Pulse(val action: GameAction, val until: Long)
@@ -94,7 +107,16 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         } else {
             0
         }
-        val finger = Finger(control, x, y, now, slot)
+        val aim = when (control.type) {
+            Type.MOUSE_AREA -> control
+
+            Type.BUTTON -> areaAt(x, y, Type.MOUSE_AREA) ?: rect(control).let {
+                areaAt(it.left + it.width / 2, it.top + it.height / 2, Type.MOUSE_AREA)
+            }
+
+            else -> null
+        }
+        val finger = Finger(control, x, y, now, slot, aim)
         fingers[id] = finger
         when (control.type) {
             Type.BUTTON -> when {
@@ -123,16 +145,29 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         if (hypot(x - finger.startX, y - finger.startY) > TAP_SLOP_DP * density) finger.moved = true
         when (finger.control.type) {
             Type.STICK, Type.DPAD -> steerBy(finger)
-
-            Type.MOUSE_AREA -> moveMouse(
-                dx / density * POINTS_PER_DP * finger.control.speed,
-                dy / density * POINTS_PER_DP * finger.control.speed,
-            )
-
+            Type.MOUSE_AREA -> aim(finger, dx, dy)
             Type.TOUCHPAD -> touch(finger, true)
-
-            Type.BUTTON -> Unit
+            Type.BUTTON -> swipe(finger, dx, dy)
         }
+    }
+
+    /** From a button over a mouse area: a thumb that only presses rolls a little, and that must not move the aim. */
+    private fun swipe(finger: Finger, dx: Float, dy: Float) {
+        if (finger.aim == null) return
+        if (finger.swiping) return aim(finger, dx, dy)
+        val wayX = finger.x - finger.startX
+        val wayY = finger.y - finger.startY
+        val way = hypot(wayX, wayY)
+        val slop = SWIPE_SLOP_DP * density
+        if (way <= slop) return
+        finger.swiping = true
+        // What is beyond the slop counts: a quick flick loses nothing, a slow one doesn't jump.
+        aim(finger, wayX * (1 - slop / way), wayY * (1 - slop / way))
+    }
+
+    private fun aim(finger: Finger, dx: Float, dy: Float) {
+        val points = POINTS_PER_DP * (finger.aim ?: return).speed / density
+        moveMouse(dx * points, dy * points)
     }
 
     fun up(id: Long, now: Long) {
@@ -145,11 +180,11 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
             // Another finger may still be on the same stick.
             Type.STICK, Type.DPAD -> fingers.values.lastOrNull { it.control.id == control.id }?.let(::steerBy) ?: push(control, 0f, 0f)
 
-            Type.MOUSE_AREA -> if (tapped && control.tapClicks) pulse(GameAction.Mouse(MouseButton.LEFT), now)
+            Type.MOUSE_AREA -> if (tapped && control.tapClicks) click(GameAction.Mouse(MouseButton.LEFT), now)
 
             Type.TOUCHPAD -> {
                 touch(finger, false)
-                if (tapped) pulse(GameAction.Pad(PadButton.TOUCHPAD), now)
+                if (tapped) click(GameAction.Pad(PadButton.TOUCHPAD), now)
             }
         }
     }
@@ -308,10 +343,11 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         }
     }
 
-    /** A tap's press: long enough that a game reading its input once a frame sees it. */
-    private fun pulse(action: GameAction, now: Long) {
+    /** A tap on an area: a press long enough that a game reading its input once a frame sees it. */
+    private fun click(action: GameAction, now: Long) {
         press(action)
         pulses.add(Pulse(action, now + PULSE_MS))
+        onPress()
     }
 
     private fun moveMouse(dx: Float, dy: Float) {
@@ -424,10 +460,14 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         }
         // Between two that overlap, the one the finger is closer to the middle of.
         near.minWithOrNull(compareBy({ it.second }, { -it.third }))?.let { return it.first }
-        return layout.controls.lastOrNull { control ->
-            val rect = rect(control)
-            control.type.isArea && x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height
-        }
+        return areaAt(x, y)
+    }
+
+    /** The topmost area there, of [type] when given. */
+    private fun areaAt(x: Float, y: Float, type: Type? = null): GameControl? = layout.controls.lastOrNull { control ->
+        val rect = rect(control)
+        control.type.isArea && (type == null || control.type == type) &&
+            x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height
     }
 
     // MARK: What the screen shows
@@ -450,6 +490,9 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         const val DPAD_PRESS = 0.38f
         const val TAP_MS = 220L
         const val TAP_SLOP_DP = 8f
+
+        /** How far a finger goes on a button before it aims as well. */
+        const val SWIPE_SLOP_DP = 4f
         const val HIT_SLOP_DP = 6f
         const val PULSE_MS = 50L
         const val MAX_TICK_MS = 50L

@@ -57,7 +57,7 @@ data class GameControl(
     /** STICK, DPAD. */
     val directions: Directions = Directions.WASD,
     /** MOUSE_AREA, and a STICK that moves the mouse. */
-    val speed: Float = 1f,
+    val speed: Float = defaultSpeed(type),
     /** MOUSE_AREA: a tap clicks. */
     val tapClicks: Boolean = true,
 ) {
@@ -86,7 +86,7 @@ data class GameControl(
             label = label.take(MAX_LABEL),
             opacity = opacity.finiteOr(DEFAULT_OPACITY).coerceIn(MIN_OPACITY, 1f),
             actions = actions.distinct().take(MAX_ACTIONS),
-            speed = speed.finiteOr(1f).coerceIn(SPEEDS),
+            speed = speed.finiteOr(defaultSpeed(type)).coerceIn(speeds(type)),
         )
     }
 
@@ -95,7 +95,13 @@ data class GameControl(
         const val MIN_OPACITY = 0.15f
         const val MAX_LABEL = 10
         const val MAX_ACTIONS = 3
-        val SPEEDS = 0.2f..4f
+
+        /** A mouse area's until the player sets another. */
+        const val MOUSE_SPEED = 4f
+
+        fun defaultSpeed(type: Type): Float = if (type == Type.MOUSE_AREA) MOUSE_SPEED else 1f
+
+        fun speeds(type: Type): ClosedFloatingPointRange<Float> = if (type == Type.MOUSE_AREA) 0.2f..10f else 0.2f..4f
 
         fun sizes(type: Type): ClosedFloatingPointRange<Float> = when (type) {
             Type.BUTTON -> 40f..160f
@@ -130,6 +136,10 @@ data class GameMotion(
         ;
 
         val needsGyro: Boolean get() = this == LOOK || this == CONTROLLER
+    }
+
+    companion object {
+        val SPEEDS = 0.2f..4f
     }
 }
 
@@ -168,7 +178,7 @@ data class GameLayout(
             controls = kept,
             motion = motion.copy(
                 use = use,
-                speed = motion.speed.finiteOr(1f).coerceIn(GameControl.SPEEDS),
+                speed = motion.speed.finiteOr(1f).coerceIn(GameMotion.SPEEDS),
                 steerKeys = motion.steerKeys.takeIf { it.keys != null } ?: Directions.WASD,
             ),
         )
