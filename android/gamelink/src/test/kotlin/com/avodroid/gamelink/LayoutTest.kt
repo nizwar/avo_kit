@@ -1,0 +1,119 @@
+package com.avodroid.gamelink
+
+import android.view.Surface
+import com.avodroid.gamelink.GameControl.Type
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Layouts, their JSON (Android's own org.json, so on Robolectric) and the templates. */
+@RunWith(RobolectricTestRunner::class)
+class LayoutTest {
+    @Test
+    fun everyTemplateSurvivesBeingKept() {
+        val copies = GameTemplates.all.map { it.copyAs("My ${it.name}") }
+        assertEquals(copies, LayoutJson.read(LayoutJson.write(copies)))
+    }
+
+    @Test
+    fun templatesHoldToTheirOwnRules() {
+        assertEquals(GameTemplates.all.size, GameTemplates.all.map { it.id }.toSet().size)
+        for (template in GameTemplates.all) {
+            assertTrue(template.isTemplate)
+            assertEquals("${template.name} changes when cleaned up", template, template.sanitized())
+            assertEquals(template.controls.size, template.controls.map { it.id }.toSet().size)
+        }
+        assertTrue(GameTemplates.keyboard.all { it.pad == null })
+        // Every button a controller has is on its template.
+        for (template in GameTemplates.controllers) {
+            val pressed = template.controls.flatMap { it.actions }.filterIsInstance<GameAction.Pad>().map { it.button }.toSet()
+            val dpad = setOf(PadButton.UP, PadButton.DOWN, PadButton.LEFT, PadButton.RIGHT, PadButton.TOUCHPAD)
+            assertEquals(PadButton.entries.toSet() - dpad, pressed)
+        }
+    }
+
+    @Test
+    fun controlsOfATemplateDoNotCoverEachOther() {
+        // The smallest screens these are for: 640 × 360 dp, and a tall phone on its side.
+        for (area in listOf(GameEngine.Area(0f, 0f, 640f, 336f), GameEngine.Area(0f, 0f, 860f, 380f))) {
+            for (template in GameTemplates.all) {
+                val round = template.controls.filter { !it.type.isArea }
+                for ((index, one) in round.withIndex()) {
+                    for (other in round.drop(index + 1)) {
+                        val a = GameEngine.rect(one, area, 1f)
+                        val b = GameEngine.rect(other, area, 1f)
+                        val apart = Math.hypot(
+                            (a.left + a.width / 2 - b.left - b.width / 2).toDouble(),
+                            (a.top + a.height / 2 - b.top - b.height / 2).toDouble(),
+                        )
+                        assertTrue(
+                            "${template.name}: ${one.id} and ${other.id} on ${area.width} × ${area.height}",
+                            apart >= (a.width + b.width) / 2 - 4,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun brokenTextGivesWhatMakesSense() {
+        assertEquals(emptyList<GameLayout>(), LayoutJson.read(null))
+        assertEquals(emptyList<GameLayout>(), LayoutJson.read("not json"))
+        assertEquals(emptyList<GameLayout>(), LayoutJson.read("[]"))
+        val text = """{"version":9,"layouts":[
+            {"id":"template.shooter","name":"Taken"}, {"name":"No id"}, 7,
+            {"id":"a","name":"${"n".repeat(90)}","motion":{"use":"controller","speed":99},"controls":[
+              {"id":"1","type":"button","x":7,"y":-1,"width":9000,"actions":["key:W","key:Nope","pad:a","rocket"],"label":"far too long a label"},
+              {"id":"1","type":"button","x":0.5,"y":0.5,"width":60},
+              {"type":"hologram"},
+              {"id":"2","type":"touchpad"},
+              {"id":"3","type":"stick","directions":"leftStick"}
+            ]}]}"""
+        val layout = LayoutJson.read(text).single()
+        assertEquals(GameLayout.MAX_NAME, layout.name.length)
+        assertEquals(GameMotion.Use.OFF, layout.motion.use)
+        assertEquals(listOf("1", "3"), layout.controls.map { it.id })
+        val button = layout.controls[0]
+        assertEquals(listOf(GameAction.Key(GameKey.of("W"))), button.actions)
+        assertEquals(1f, button.x, 0f)
+        assertEquals(0f, button.y, 0f)
+        assertEquals(160f, button.width, 0f)
+        assertEquals("far too lo", button.label)
+        // No controller: the stick drives keys.
+        assertFalse(layout.controls[1].directions.needsPad)
+    }
+
+    @Test
+    fun aTouchpadAndItsSensorsNeedAPlayStationController() {
+        val playStation = GameTemplates.byId(GameTemplates.PLAYSTATION_5)!!
+        assertTrue(playStation.controls.any { it.type == Type.TOUCHPAD })
+        val xbox = playStation.copy(pad = PadKind.XBOX).sanitized()
+        assertFalse(xbox.controls.any { it.type == Type.TOUCHPAD })
+        assertEquals(GameMotion.Use.OFF, xbox.motion.use)
+    }
+
+    @Test
+    fun everyActionReadsBackFromItsName() {
+        val actions = GameKey.all.map { GameAction.Key(it) } + MouseButton.entries.map { GameAction.Mouse(it) } +
+            PadButton.entries.map { GameAction.Pad(it) } + GameAction.Wheel(true) + GameAction.Wheel(false)
+        assertEquals(actions.size, actions.map { it.token }.toSet().size)
+        for (action in actions) assertEquals(action, GameAction.parse(action.token))
+        assertEquals(1 shl 17, PadButton.TOUCHPAD.bit)
+        assertEquals(1 shl 14, PadButton.MENU.bit)
+    }
+
+    @Test
+    fun theSensorsFollowTheScreen() {
+        // Lying on its back, gravity reads up out of the screen whichever way the screen is turned.
+        for (rotation in 0..3) assertArrayEquals(floatArrayOf(0f, 1f, 0f), MotionSensors.toController(rotation, 0f, 0f, 1f), 0f)
+        // Upright as held: the screen's top is up, so the player's side (the screen's bottom) is down.
+        assertArrayEquals(floatArrayOf(0f, 0f, -1f), MotionSensors.toController(Surface.ROTATION_0, 0f, 1f, 0f), 0f)
+        assertArrayEquals(floatArrayOf(0f, 0f, -1f), MotionSensors.toController(Surface.ROTATION_90, 1f, 0f, 0f), 0f)
+        assertArrayEquals(floatArrayOf(0f, 0f, -1f), MotionSensors.toController(Surface.ROTATION_270, -1f, 0f, 0f), 0f)
+    }
+}

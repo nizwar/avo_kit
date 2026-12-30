@@ -1,0 +1,6 @@
+# ktlint's official Kotlin style (intellij_idea), as the hosts' Android builds check it.
+[*.{kt,kts}]
+ktlint_code_style = intellij_idea
+max_line_length = 140
+# Composable functions are PascalCase (Compose API guidelines).
+ktlint_function_naming_ignore_when_annotated_with = Composable
