@@ -1,0 +1,419 @@
+package com.avodroid.gamelink
+
+import android.content.Context
+import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.avodroid.gamelink.ui.GameLink
+import com.avodroid.gamelink.ui.GameLinkLook
+import com.avodroid.gamelink.ui.GameLinkTags
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** Game Link's screens from the first time on: pick, play, edit, keep or drop, delete. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w800dp-h360dp-land-mdpi")
+class GameLinkUiTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private class Store(own: List<GameLayout> = emptyList(), played: String? = null) : GameLayoutStore {
+        override val own = MutableStateFlow(own)
+        override val played = MutableStateFlow(played)
+
+        override suspend fun update(change: (List<GameLayout>) -> List<GameLayout>) {
+            // Through the text a host keeps.
+            own.value = LayoutJson.read(LayoutJson.write(change(own.value)))
+        }
+
+        override suspend fun setPlayed(id: String) {
+            played.value = id
+        }
+    }
+
+    private class Sensors(private val gyro: Boolean = true) : GameSensors {
+        var running: ((MotionSample) -> Unit)? = null
+
+        override fun can(use: GameMotion.Use) = gyro || !use.needsGyro
+
+        override fun start(onSample: (MotionSample) -> Unit) {
+            running = onSample
+        }
+
+        override fun stop() {
+            running = null
+        }
+    }
+
+    private val sink = RecordingSink()
+    private val sensors = Sensors()
+    private var store = Store()
+    private lateinit var state: GameLinkState
+
+    private fun show(kept: Store = store, pads: Boolean = true) {
+        store = kept
+        state = GameLinkState(compose.activity as Context, sink, sensors, store, CoroutineScope(Dispatchers.Main.immediate), 1f)
+        state.canShowPads = pads
+        compose.setContent { GameLink(state, PlainLook) }
+        compose.runOnIdle { state.open() }
+        compose.waitForIdle()
+    }
+
+    @Before
+    fun start() = sink.log.clear()
+
+    private fun tag(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+
+    @Test
+    fun theFirstTimeAsksForALayoutAndTheNextPlaysIt() {
+        show()
+        tag(GameLinkTags.PICKER).assertIsDisplayed()
+        assertNull(state.layout)
+        tag(GameLinkTags.card(GameTemplates.SHOOTER)).performClick()
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        assertEquals(GameTemplates.SHOOTER, store.played.value)
+        compose.runOnIdle { state.close() }
+        compose.runOnIdle { state.open() }
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        assertEquals(GameTemplates.SHOOTER, state.layout?.id)
+    }
+
+    @Test
+    fun closingThePickerWithNothingPickedLeavesGameLink() {
+        show()
+        tag(GameLinkTags.CLOSE).performClick()
+        assertFalse(state.on)
+    }
+
+    @Test
+    fun fingersPlayAndEverythingOverTheControlsLetsGo() {
+        show(Store(played = GameTemplates.SHOOTER))
+        tag(GameLinkTags.PLAY).performTouchInput {
+            down(1, Offset(0.14f * width, 0.66f * height - 60))
+            down(2, Offset(0.90f * width, 0.60f * height))
+        }
+        assertEquals(setOf("W"), sink.keys)
+        assertEquals(1, sink.buttons)
+        tag(GameLinkTags.PLAY).performTouchInput { up(2) }
+        assertEquals(0, sink.buttons)
+        compose.runOnIdle { state.covered(true) }
+        assertTrue(sink.keys.isEmpty())
+        compose.runOnIdle { state.covered(false) }
+        tag(GameLinkTags.PLAY).performTouchInput {
+            up(1)
+            down(3, Offset(0.14f * width, 0.66f * height + 60))
+        }
+        assertEquals(setOf("S"), sink.keys)
+        // Android takes the touches away: a system gesture.
+        tag(GameLinkTags.PLAY).performTouchInput { cancel() }
+        assertTrue(sink.keys.isEmpty())
+        assertEquals(0, sink.buttons)
+        // TalkBack's double tap on a control.
+        compose.onNodeWithContentDescription("Jump").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        assertEquals(setOf("Space"), sink.keys)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertTrue(sink.keys.isEmpty())
+    }
+
+    @Test
+    fun aControllerStaysPluggedThroughAMenuAndComesBackWithTheConnection() {
+        show(Store(played = GameTemplates.PLAYSTATION_5))
+        assertEquals(PadState(PadKind.DUALSENSE), sink.pad)
+        assertTrue(sensors.running != null)
+        compose.runOnIdle { state.covered(true) }
+        assertNull(sensors.running)
+        assertEquals(PadState(PadKind.DUALSENSE), sink.pad)
+        compose.runOnIdle { state.covered(false) }
+        assertTrue(sensors.running != null)
+        compose.runOnIdle { state.disconnected() }
+        // The new connection knows no controller.
+        sink.pad = null
+        compose.runOnIdle { state.connected() }
+        assertEquals(PadState(PadKind.DUALSENSE), sink.pad)
+        compose.runOnIdle { state.inBackground(true) }
+        assertNull(sensors.running)
+        compose.runOnIdle { state.inBackground(false) }
+        compose.runOnIdle { state.close() }
+        assertNull(sink.pad)
+        assertNull(sensors.running)
+    }
+
+    @Test
+    fun withoutAControllerOnTheComputerItsLayoutsSayWhy() {
+        show(Store(played = GameTemplates.XBOX), pads = false)
+        // The one last played can't be played here: the choice comes instead.
+        tag(GameLinkTags.PICKER).assertIsDisplayed()
+        val grid = compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        grid.performScrollToNode(androidx.compose.ui.test.hasTestTag(GameLinkTags.card(GameTemplates.PLAYSTATION_4)))
+        tag(GameLinkTags.card(GameTemplates.PLAYSTATION_4)).assertIsNotEnabled()
+        compose.onNodeWithText("act as a controller yet", substring = true).assertExists()
+        assertNull(sink.pad)
+    }
+
+    @Test
+    fun editingATemplateKeepsACopyAndPlaysIt() {
+        show(Store(played = GameTemplates.SHOOTER))
+        compose.runOnIdle { state.edit() }
+        tag(GameLinkTags.EDITOR).assertIsDisplayed()
+        val before = state.editor!!.draft.controls.first { it.id == "fire" }
+        tag(GameLinkTags.control("fire")).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(-12f, -8f)) }
+            up()
+        }
+        val moved = state.editor!!.draft.controls.first { it.id == "fire" }
+        assertTrue("${before.x} to ${moved.x}", moved.x < before.x - 0.08f && moved.y < before.y)
+        tag(GameLinkTags.control("fire")).performClick()
+        tag(GameLinkTags.PANEL).assertIsDisplayed()
+        tag(GameLinkTags.KEYS).performScrollTo().performClick()
+        tag("mouse:left").performClick()
+        compose.onNodeWithText("Keyboard").performClick()
+        tag("key:F").performScrollTo().performClick()
+        tag(GameLinkTags.DONE).performClick()
+        compose.onNodeWithContentDescription("Label").performScrollTo().performTextReplacement("Boom and more")
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.DONE).performClick()
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        val kept = store.own.value.single()
+        assertEquals("My Shooter", kept.name)
+        assertEquals(kept.id, store.played.value)
+        assertEquals(kept, state.layout)
+        val fire = kept.controls.first { it.id == "fire" }
+        assertEquals(listOf(GameAction.Key(GameKey.of("F"))), fire.actions)
+        assertEquals("Boom and m", fire.label)
+        // The template itself never changes.
+        assertNotEquals(fire, state.templates.first { it.id == GameTemplates.SHOOTER }.controls.first { it.id == "fire" })
+        // Edited again, it is the same layout.
+        compose.runOnIdle { state.edit() }
+        compose.runOnIdle { state.editor!!.remove("fire") }
+        tag(GameLinkTags.DONE).performClick()
+        assertEquals(kept.id, store.own.value.single().id)
+        assertFalse(store.own.value.single().controls.any { it.id == "fire" })
+    }
+
+    @Test
+    fun customStartsEmptyAndPressesTheKeysChosen() {
+        show()
+        // Nothing added: nothing kept, and back to the choice.
+        tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.EDITOR).assertIsDisplayed()
+        compose.onNodeWithText("Tap Add for your first button or stick.").assertIsDisplayed()
+        tag(GameLinkTags.DONE).performClick()
+        tag(GameLinkTags.PICKER).assertIsDisplayed()
+        assertTrue(store.own.value.isEmpty())
+
+        tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.ADD).performClick()
+        compose.onNodeWithText("Stick").performClick()
+        tag(GameLinkTags.CLOSE).performClick()
+        repeat(2) {
+            tag(GameLinkTags.ADD).performClick()
+            compose.onNodeWithText("Button").performClick()
+            tag(GameLinkTags.CLOSE).performClick()
+        }
+        val (stick, first, second) = state.editor!!.shown
+        assertTrue("$stick", stick.x < 0.5f)
+        assertNotEquals("one behind the other", first.x to first.y, second.x to second.y)
+        // Two keys at once on one button.
+        tag(GameLinkTags.control(second.id)).performClick()
+        tag(GameLinkTags.KEYS).performScrollTo().performClick()
+        tag("key:Space").performScrollTo().performClick()
+        tag("key:Command").performScrollTo().performClick()
+        tag("key:Q").performScrollTo().performClick()
+        tag(GameLinkTags.DONE).performClick()
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.DONE).performClick()
+
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        val kept = store.own.value.single()
+        assertEquals("Custom", kept.name)
+        assertEquals(kept.id, store.played.value)
+        tag(GameLinkTags.PLAY).performTouchInput { down(Offset(second.x * width, second.y * height)) }
+        assertEquals(setOf("Command", "Q"), sink.keys)
+        tag(GameLinkTags.PLAY).performTouchInput { up() }
+        assertTrue(sink.keys.isEmpty())
+        // The next one has a name of its own.
+        compose.runOnIdle { state.pick() }
+        tag(GameLinkTags.CUSTOM).performClick()
+        assertEquals("Custom 2", state.editor!!.draft.name)
+    }
+
+    @Test
+    fun cancelAsksOnlyWhenSomethingChanged() {
+        show(Store(played = GameTemplates.ARROWS))
+        compose.runOnIdle { state.edit() }
+        tag(GameLinkTags.CANCEL).performClick()
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        compose.runOnIdle { state.edit() }
+        tag(GameLinkTags.ADD).performClick()
+        compose.onNodeWithText("Stick").performClick()
+        // What was added is chosen; its panel closes first.
+        tag(GameLinkTags.PANEL).assertIsDisplayed()
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.CANCEL).performClick()
+        compose.onNodeWithText("Keep Editing").performClick()
+        tag(GameLinkTags.EDITOR).assertIsDisplayed()
+        tag(GameLinkTags.CANCEL).performClick()
+        compose.onNodeWithText("Discard").performClick()
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        assertTrue(store.own.value.isEmpty())
+        assertEquals(GameTemplates.ARROWS, state.layout?.id)
+    }
+
+    @Test
+    fun anotherControllerAndBackLosesNothing() {
+        val mine = GameTemplates.byId(GameTemplates.PLAYSTATION_4)!!.copyAs("Mine")
+        show(Store(listOf(mine), mine.id))
+        compose.runOnIdle { state.edit() }
+        tag(GameLinkTags.LAYOUT).performClick()
+        compose.onNodeWithText("Xbox").performScrollTo().performClick()
+        assertFalse(state.editor!!.shown.any { it.type == GameControl.Type.TOUCHPAD })
+        assertEquals(GameMotion.Use.OFF, state.editor!!.draft.motion.use)
+        compose.onNodeWithText("PlayStation 5").performScrollTo().performClick()
+        assertTrue(state.editor!!.shown.any { it.type == GameControl.Type.TOUCHPAD })
+        compose.onNodeWithContentDescription("Name").performScrollTo().performTextReplacement("  ")
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.DONE).performClick()
+        val kept = store.own.value.single()
+        assertEquals("Mine", kept.name)
+        assertEquals(PadKind.DUALSENSE, kept.pad)
+        assertEquals(PadState(PadKind.DUALSENSE), sink.pad)
+    }
+
+    @Test
+    fun ownLayoutsAreDuplicatedAndDeletedFromTheirCard() {
+        val mine = GameTemplates.byId(GameTemplates.MOUSE)!!.copyAs("Mine")
+        show(Store(listOf(mine), mine.id))
+        compose.runOnIdle { state.pick() }
+        tag(GameLinkTags.more(mine.id)).performClick()
+        compose.onNodeWithText("Duplicate").performScrollTo().performClick()
+        assertEquals(listOf("Mine", "Mine 2"), store.own.value.map { it.name })
+        tag(GameLinkTags.more(mine.id)).performClick()
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        assertEquals("asked first", 2, store.own.value.size)
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        assertEquals(listOf("Mine 2"), store.own.value.map { it.name })
+        // The one that was played is gone.
+        assertNull(state.layout)
+        tag(GameLinkTags.CLOSE).performClick()
+        assertFalse(state.on)
+    }
+
+    @Test
+    fun fiftyLayoutsAreTheMost() {
+        val many = (1..GameLayout.MAX_LAYOUTS).map { GameTemplates.keyboard[0].copyAs("Layout $it") }
+        show(Store(many, GameTemplates.SHOOTER))
+        compose.runOnIdle { state.edit() }
+        tag(GameLinkTags.PICKER).assertIsDisplayed()
+        compose.onNodeWithText("Delete one to add another", substring = true).assertExists()
+        assertEquals(GameLayout.MAX_LAYOUTS, store.own.value.size)
+        // An own one still opens.
+        compose.runOnIdle { state.edit(many[3]) }
+        tag(GameLinkTags.EDITOR).assertIsDisplayed()
+    }
+
+    /** A host's look with nothing to it. */
+    private object PlainLook : GameLinkLook {
+        override val text = Color.White
+        override val textSecondary = Color.LightGray
+        override val textTertiary = Color.Gray
+        override val accent = Color.Green
+        override val onAccent = Color.Black
+        override val accentText = Color.Green
+        override val selection = Color.DarkGray
+        override val warning = Color.Yellow
+        override val ground = Color.Black
+        override val panel = Color.Black
+        override val card = Color.DarkGray
+        override val field = Color.DarkGray
+        override val hairline = Color.Gray
+        override val panelShape = RoundedCornerShape(16.dp)
+        override val cardShape = RoundedCornerShape(12.dp)
+        override val fieldShape = RoundedCornerShape(8.dp)
+        override val title = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        override val heading = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        override val body = TextStyle(fontSize = 14.sp)
+        override val small = TextStyle(fontSize = 12.sp)
+        override val cap = TextStyle(fontWeight = FontWeight.Bold)
+
+        @Composable
+        override fun Button(text: String, onClick: () -> Unit, modifier: Modifier, kind: GameLinkLook.ButtonKind, enabled: Boolean) =
+            BasicText(
+                text,
+                modifier.clickable(enabled = enabled, onClick = onClick).background(Color.DarkGray).padding(12.dp),
+                TextStyle(color = Color.White),
+            )
+
+        @Composable
+        override fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier) =
+            BasicText(if (checked) "on" else "off", modifier, TextStyle(color = Color.White))
+
+        @Composable
+        override fun Slider(
+            value: Float,
+            onValueChange: (Float) -> Unit,
+            range: ClosedFloatingPointRange<Float>,
+            step: Float,
+            label: String,
+            valueText: String,
+            modifier: Modifier,
+        ) = Box(
+            modifier.testTag("slider $label").semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+                setProgress {
+                    onValueChange(it)
+                    true
+                }
+            },
+        )
+
+        @Composable
+        override fun TextField(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String, modifier: Modifier) =
+            BasicTextField(value, onValueChange, modifier.semantics { contentDescription = label })
+    }
+}
