@@ -9,6 +9,11 @@ object GameTemplates {
     const val ARROWS = "template.arrows"
     const val DRIVING = "template.driving"
     const val MOUSE = "template.mouse"
+    const val TWO_STICKS = "template.joystick.two"
+    const val ONE_STICK = "template.joystick.one"
+    const val RETRO = "template.joystick.retro"
+    const val ARCADE = "template.joystick.arcade"
+    const val TILT = "template.joystick.tilt"
     const val XBOX = "template.xbox"
     const val PLAYSTATION_4 = "template.playstation4"
     const val PLAYSTATION_5 = "template.playstation5"
@@ -101,6 +106,85 @@ object GameTemplates {
         ),
     )
 
+    /**
+     * Controllers of large controls for a phone that is only held, their keys what most games use without setting
+     * anything: WASD with the mouse, RetroArch's for Retro, MAME's for Arcade.
+     */
+    val joysticks: List<GameLayout> = listOf(
+        GameLayout(
+            TWO_STICKS,
+            "Two Sticks",
+            controls = listOf(
+                stick("move", 0.15f, 0.62f, Directions.WASD, 172f),
+                stick("look", 0.63f, 0.70f, Directions.MOUSE, 140f),
+                button("a", 0.87f, 0.84f, 68f, "key:Space", label = "A"),
+                button("b", 0.955f, 0.60f, 68f, "key:C", label = "B"),
+                button("x", 0.785f, 0.60f, 68f, "key:R", label = "X"),
+                button("y", 0.87f, 0.38f, 68f, "key:E", label = "Y"),
+                button("left", 0.205f, 0.11f, 132f, "mouse:right", label = "L").shaped(ControlShape.PILL, 56f),
+                button("right", 0.795f, 0.11f, 132f, "mouse:left", label = "R").shaped(ControlShape.PILL, 56f),
+                button("run", 0.36f, 0.84f, 60f, "key:Shift", label = "Run", hold = true),
+                button("select", 0.39f, 0.11f, 76f, "key:Tab", label = "Select").shaped(ControlShape.PILL, 44f),
+                button("start", 0.61f, 0.11f, 76f, "key:Escape", label = "Start").shaped(ControlShape.PILL, 44f),
+            ),
+        ),
+        GameLayout(
+            ONE_STICK,
+            "One Stick",
+            controls = listOf(
+                stick("move", 0.19f, 0.60f, Directions.WASD, 216f),
+                button("a", 0.88f, 0.60f, 120f, "key:Space", label = "A"),
+                button("b", 0.72f, 0.78f, 92f, "key:E", label = "B"),
+                button("start", 0.90f, 0.12f, 88f, "key:Escape", label = "Start").shaped(ControlShape.PILL, 48f),
+                button("return", 0.75f, 0.12f, 88f, "key:Return").shaped(ControlShape.PILL, 48f),
+            ),
+        ),
+        GameLayout(
+            RETRO,
+            "Retro",
+            controls = listOf(
+                GameControl("move", Type.DPAD, 0.17f, 0.62f, 184f, directions = Directions.ARROWS),
+                button("a", 0.94f, 0.60f, 76f, "key:X", label = "A"),
+                button("b", 0.85f, 0.83f, 76f, "key:Z", label = "B"),
+                button("x", 0.85f, 0.37f, 76f, "key:S", label = "X"),
+                button("y", 0.76f, 0.60f, 76f, "key:A", label = "Y"),
+                button("left", 0.205f, 0.11f, 132f, "key:Q", label = "L").shaped(ControlShape.PILL, 56f),
+                button("right", 0.795f, 0.11f, 132f, "key:W", label = "R").shaped(ControlShape.PILL, 56f),
+                button("select", 0.42f, 0.86f, 88f, "key:Shift", label = "Select").shaped(ControlShape.PILL, 44f).turnedBy(-24f),
+                button("start", 0.56f, 0.86f, 88f, "key:Return", label = "Start").shaped(ControlShape.PILL, 44f).turnedBy(-24f),
+            ),
+        ),
+        GameLayout(
+            ARCADE,
+            "Arcade",
+            controls = listOf(
+                stick("move", 0.18f, 0.60f, Directions.ARROWS, 200f),
+                button("one", 0.60f, 0.50f, 84f, "key:Control", label = "1"),
+                button("two", 0.75f, 0.42f, 84f, "key:Option", label = "2"),
+                button("three", 0.90f, 0.42f, 84f, "key:Space", label = "3"),
+                button("four", 0.60f, 0.80f, 84f, "key:Shift", label = "4"),
+                button("five", 0.75f, 0.72f, 84f, "key:Z", label = "5"),
+                button("six", 0.90f, 0.72f, 84f, "key:X", label = "6"),
+                button("coin", 0.80f, 0.11f, 88f, "key:5", label = "Coin").shaped(ControlShape.PILL, 46f),
+                button("start", 0.93f, 0.11f, 88f, "key:1", label = "Start").shaped(ControlShape.PILL, 46f),
+            ),
+        ),
+        GameLayout(
+            TILT,
+            "Tilt Racing",
+            controls = listOf(
+                button("brake", 0.10f, 0.62f, 120f, "key:S", label = "Brake").pedal(150f),
+                button("gas", 0.90f, 0.58f, 120f, "key:W", label = "Gas").pedal(200f),
+                button("handbrake", 0.71f, 0.80f, 116f, "key:Space", label = "Drift").shaped(ControlShape.PILL, 60f),
+                GameControl("menu", Type.DPAD, 0.35f, 0.70f, 132f, directions = Directions.ARROWS),
+                button("return", 0.52f, 0.80f, 64f, "key:Return"),
+                button("camera", 0.60f, 0.12f, 52f, "key:C"),
+                button("start", 0.39f, 0.12f, 88f, "key:Escape", label = "Start").shaped(ControlShape.PILL, 46f),
+            ),
+            motion = GameMotion(use = GameMotion.Use.STEER, steerKeys = Directions.WASD),
+        ),
+    )
+
     val controllers: List<GameLayout> = listOf(
         controller(XBOX, "Xbox", PadKind.XBOX),
         controller(PLAYSTATION_4, "PlayStation 4", PadKind.DUALSHOCK_4),
@@ -108,7 +192,7 @@ object GameTemplates {
         controller(GAMEPAD, "Gamepad", PadKind.GENERIC),
     )
 
-    val all: List<GameLayout> = keyboard + controllers
+    val all: List<GameLayout> = keyboard + joysticks + controllers
 
     fun byId(id: String?): GameLayout? = all.firstOrNull { it.id == id }
 
@@ -142,6 +226,8 @@ object GameTemplates {
         GameControl(id, Type.BUTTON, x, y, size, label = label, actions = listOf(GameAction.parse(action)!!), hold = hold)
 
     private fun GameControl.shaped(shape: ControlShape, height: Float) = copy(shape = shape, height = height)
+
+    private fun GameControl.turnedBy(degrees: Float) = copy(rotation = degrees)
 
     /** As high as a foot pedal is. */
     private fun GameControl.pedal(height: Float) = shaped(ControlShape.RECTANGLE, height)

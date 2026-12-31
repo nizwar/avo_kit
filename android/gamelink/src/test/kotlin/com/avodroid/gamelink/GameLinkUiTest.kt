@@ -104,13 +104,36 @@ class GameLinkUiTest {
     private var store = Store()
     private lateinit var state: GameLinkState
 
-    private fun show(kept: Store = store, pads: Boolean = true) {
+    private fun show(kept: Store = store, pads: Boolean = true, joystick: Boolean = false) {
         store = kept
-        state = GameLinkState(compose.activity as Context, sink, sensors, store, CoroutineScope(Dispatchers.Main.immediate), 1f)
+        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        state = GameLinkState(compose.activity as Context, sink, sensors, store, scope, 1f, joystick = joystick)
         state.canShowPads = pads
         compose.setContent { GameLink(state, PlainLook) }
         compose.runOnIdle { state.open() }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun asAJoystickItsLayoutsComeFirstAndTheStickFollowsTheThumb() {
+        show(pads = false, joystick = true)
+        // On top without scrolling, and with the keyboard's still there below.
+        tag(GameLinkTags.card(GameTemplates.TWO_STICKS)).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(GameTemplates.TWO_STICKS, state.layout?.id)
+        val stick = state.layout!!.controls.first { it.id == "move" }
+        val engine = state.engine!!
+        val rect = engine.rect(stick)
+        val place = tag(GameLinkTags.control("move")).fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { state.down(1, rect.left + rect.width / 2 + 30, rect.top + rect.height / 2 - 20, 0) }
+        compose.waitForIdle()
+        assertTrue(sink.keys.isEmpty())
+        val held = tag(GameLinkTags.control("move")).fetchSemanticsNode().boundsInRoot
+        assertEquals(30f, held.left - place.left, 1f)
+        assertEquals(-20f, held.top - place.top, 1f)
+        compose.runOnIdle { state.up(1, 100) }
+        compose.waitForIdle()
+        assertEquals(place, tag(GameLinkTags.control("move")).fetchSemanticsNode().boundsInRoot)
     }
 
     @Before

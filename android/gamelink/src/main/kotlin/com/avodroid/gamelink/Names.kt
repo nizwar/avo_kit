@@ -10,6 +10,11 @@ internal fun GameLayout.localized(context: Context): GameLayout {
         GameTemplates.ARROWS -> R.string.gamelink_template_arrows
         GameTemplates.DRIVING -> R.string.gamelink_template_driving
         GameTemplates.MOUSE -> R.string.gamelink_template_mouse
+        GameTemplates.TWO_STICKS -> R.string.gamelink_template_two_sticks
+        GameTemplates.ONE_STICK -> R.string.gamelink_template_one_stick
+        GameTemplates.RETRO -> R.string.gamelink_template_retro
+        GameTemplates.ARCADE -> R.string.gamelink_template_arcade
+        GameTemplates.TILT -> R.string.gamelink_template_tilt
         GameTemplates.GAMEPAD -> R.string.gamelink_pad_generic
         else -> null
     }

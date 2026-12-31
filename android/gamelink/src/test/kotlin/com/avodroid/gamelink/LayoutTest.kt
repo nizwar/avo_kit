@@ -28,6 +28,7 @@ class LayoutTest {
             assertEquals(template.controls.size, template.controls.map { it.id }.toSet().size)
         }
         assertTrue(GameTemplates.keyboard.all { it.pad == null })
+        assertTrue("no driver needed", GameTemplates.joysticks.all { it.pad == null })
         // Every button a controller has is on its template.
         for (template in GameTemplates.controllers) {
             val pressed = template.controls.flatMap { it.actions }.filterIsInstance<GameAction.Pad>().map { it.button }.toSet()
@@ -41,19 +42,15 @@ class LayoutTest {
         // The smallest screens these are for: 640 × 360 dp, and a tall phone on its side.
         for (area in listOf(GameEngine.Area(0f, 0f, 640f, 336f), GameEngine.Area(0f, 0f, 860f, 380f))) {
             for (template in GameTemplates.all) {
-                val round = template.controls.filter { !it.type.isArea }
-                for ((index, one) in round.withIndex()) {
-                    for (other in round.drop(index + 1)) {
-                        val a = GameEngine.rect(one, area, 1f)
-                        val b = GameEngine.rect(other, area, 1f)
-                        val apart = Math.hypot(
-                            (a.left + a.width / 2 - b.left - b.width / 2).toDouble(),
-                            (a.top + a.height / 2 - b.top - b.height / 2).toDouble(),
-                        )
-                        assertTrue(
-                            "${template.name}: ${one.id} and ${other.id} on ${area.width} × ${area.height}",
-                            apart >= (a.width + b.width) / 2 - 4,
-                        )
+                val controls = template.controls.filter { !it.type.isArea }.map { it to GameEngine.rect(it, area, 1f) }
+                for (x in 0..area.width.toInt() step 3) {
+                    for (y in 0..area.height.toInt() step 3) {
+                        val there = controls.filter { (control, rect) ->
+                            val (fromX, fromY) = turned(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, -control.rotation)
+                            // They may touch.
+                            control.shape.contains(fromX, fromY, rect.width - 4, rect.height - 4, 0f)
+                        }
+                        assertTrue("${template.name}: ${there.map { it.first.id }} on ${area.width} × ${area.height}", there.size < 2)
                     }
                 }
             }

@@ -240,6 +240,74 @@ class GameEngineTest {
     }
 
     @Test
+    fun withoutLookingAStickStartsWhereTheThumbLands() {
+        val stick = GameControl("s", Type.STICK, 0.25f, 0.5f, 160f, directions = Directions.WASD)
+        fun engine(eyesFree: Boolean) = GameEngine(GameLayout("test", "Test", controls = listOf(stick)), sink, eyesFree = eyesFree).apply {
+            area = GameEngine.Area(0f, 0f, 800f, 360f)
+            start()
+            sink.log.clear()
+        }
+        // Looking at the picture, the middle of the stick is where it is drawn.
+        engine(eyesFree = false).run {
+            down(1, 250f, 180f, 0)
+            assertEquals(setOf("D"), sink.keys)
+            assertEquals(0f to 0f, drift(stick))
+            up(1, 10)
+        }
+        var edges = 0
+        engine(eyesFree = true).run {
+            onEdge = { edges++ }
+            down(1, 250f, 200f, 0)
+            assertTrue("landing beside the middle pushes nothing", sink.keys.isEmpty())
+            assertEquals(50f to 20f, drift(stick))
+            move(1, 250f, 130f)
+            assertEquals(setOf("W"), sink.keys)
+            // Felt once each time it gets there, not all the while it is held there.
+            assertEquals(1, edges)
+            move(1, 252f, 120f)
+            assertEquals(1, edges)
+            move(1, 250f, 195f)
+            move(1, 250f, 100f)
+            assertEquals(2, edges)
+            // The next thumb lands somewhere else.
+            up(1, 10)
+            assertEquals(0f to 0f, drift(stick))
+            down(2, 160f, 180f, 20)
+            assertTrue(sink.keys.isEmpty())
+            assertEquals(-40f to 0f, drift(stick))
+            cancel()
+            assertEquals(0f to 0f, drift(stick))
+        }
+    }
+
+    @Test
+    fun withoutLookingATouchBesideAButtonIsStillTheNearestOne() {
+        val controls = listOf(button("a", 0.25f, "key:A"), button("b", 0.45f, "key:B"))
+        fun engine(eyesFree: Boolean, vararg more: GameControl) =
+            GameEngine(GameLayout("test", "Test", controls = controls + more), sink, eyesFree = eyesFree).apply {
+                area = GameEngine.Area(0f, 0f, 800f, 360f)
+                start()
+                sink.log.clear()
+            }
+        assertFalse(engine(eyesFree = false).down(1, 255f, 180f, 0))
+        engine(eyesFree = true).run {
+            assertTrue(down(1, 255f, 180f, 0))
+            assertEquals(setOf("A"), sink.keys)
+            assertTrue(down(2, 305f, 180f, 0))
+            assertEquals(setOf("A", "B"), sink.keys)
+            assertFalse("far from everything", down(3, 700f, 180f, 0))
+            cancel()
+        }
+        // An area under the finger is what it touched.
+        val look = GameControl("look", Type.MOUSE_AREA, 0.5f, 0.5f, 1f, 1f)
+        engine(eyesFree = true, look).run {
+            assertTrue(down(1, 255f, 180f, 0))
+            assertTrue(sink.keys.isEmpty())
+            cancel()
+        }
+    }
+
+    @Test
     fun aStickCanMoveTheMouseAsLongAsItIsPushed() {
         val engine = keyboard(GameControl("look", Type.STICK, 0.5f, 0.5f, 160f, directions = Directions.MOUSE))
         engine.down(1, 480f, 180f, 0)

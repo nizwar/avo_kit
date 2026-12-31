@@ -46,7 +46,8 @@ import kotlin.math.min
 /**
  * How a control looks over the picture, filling its box of [width] × [height],
  * turned about its middle. [pressed] and [push] are read while drawing, so a
- * finger redraws only this.
+ * finger redraws only this. On a joystick there is no picture to leave free:
+ * there it is [solid].
  */
 @Composable
 internal fun ControlFace(
@@ -56,6 +57,7 @@ internal fun ControlFace(
     height: Dp,
     pressed: () -> Boolean = { false },
     push: () -> Pair<Float, Float> = { 0f to 0f },
+    solid: Boolean = false,
 ) {
     val look = LocalGameLinkLook.current
     val context = LocalContext.current
@@ -65,10 +67,11 @@ internal fun ControlFace(
             .fillMaxSize()
             // A pressed one shows clearly however faint it is at rest.
             .graphicsLayer {
-                alpha = if (pressed()) maxOf(control.opacity, 0.85f) else control.opacity
+                val opacity = if (solid) (1f + control.opacity) / 2 else control.opacity
+                alpha = if (pressed()) maxOf(opacity, 0.85f) else opacity
                 rotationZ = control.rotation
             }
-            .drawBehind { face(control, look, pressed(), push()) },
+            .drawBehind { face(control, look, pressed(), push(), solid) },
         contentAlignment = if (control.type.isArea) Alignment.BottomCenter else Alignment.Center,
     ) {
         if (control.type != Type.BUTTON && !control.type.isArea) return@Box
@@ -186,19 +189,22 @@ internal fun outline(shape: ControlShape, size: Size, inset: Float = 0f): Path =
     }
 }
 
-private fun DrawScope.face(control: GameControl, look: GameLinkLook, pressed: Boolean, push: Pair<Float, Float>) {
+private fun DrawScope.face(control: GameControl, look: GameLinkLook, pressed: Boolean, push: Pair<Float, Float>, solid: Boolean) {
     val type = control.type
+
+    // Darker than the picture under it, or lighter than the ground a joystick stands on.
+    fun under(darkness: Float) = if (solid) look.text.copy(alpha = darkness * 0.2f) else look.ground.copy(alpha = darkness)
     val line = 1.5.dp.toPx()
     val radius = size.minDimension / 2
     when (type) {
         Type.BUTTON -> {
             val path = outline(control.shape, size, line)
-            drawPath(path, if (pressed) look.accent else look.ground.copy(alpha = 0.62f))
+            drawPath(path, if (pressed) look.accent else under(0.62f))
             drawPath(path, if (pressed) look.accent else look.text.copy(alpha = 0.55f), style = Stroke(line, join = StrokeJoin.Round))
         }
 
         Type.STICK -> {
-            drawCircle(look.ground.copy(alpha = 0.45f), radius - line)
+            drawCircle(under(0.45f), radius - line)
             drawCircle(look.text.copy(alpha = 0.4f), radius - line, style = Stroke(line))
             val knob = radius * 0.42f
             val travel = radius * GameEngine.STICK_TRAVEL
@@ -207,7 +213,7 @@ private fun DrawScope.face(control: GameControl, look: GameLinkLook, pressed: Bo
         }
 
         Type.DPAD -> {
-            drawCircle(look.ground.copy(alpha = 0.45f), radius - line)
+            drawCircle(under(0.45f), radius - line)
             drawCircle(look.text.copy(alpha = 0.4f), radius - line, style = Stroke(line))
             val lit = { on: Boolean -> if (on) look.accent else look.text.copy(alpha = 0.75f) }
             arrow(Offset(0f, -1f), lit(push.second > 0))
@@ -219,7 +225,7 @@ private fun DrawScope.face(control: GameControl, look: GameLinkLook, pressed: Bo
         Type.MOUSE_AREA, Type.TOUCHPAD -> {
             val corner = CornerRadius(min(16.dp.toPx(), radius))
             val inner = Size(size.width - line, size.height - line)
-            if (type == Type.TOUCHPAD) drawRoundRect(look.ground.copy(alpha = 0.55f), Offset(line / 2, line / 2), inner, corner)
+            if (type == Type.TOUCHPAD) drawRoundRect(under(0.55f), Offset(line / 2, line / 2), inner, corner)
             val edge = if (pressed) look.accent else look.text.copy(alpha = 0.55f)
             drawRoundRect(edge, Offset(line / 2, line / 2), inner, corner, style = Stroke(line))
         }

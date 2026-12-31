@@ -19,6 +19,10 @@ import kotlin.math.abs
  * when something of its own is over the controls ([covered]), when the screen
  * goes ([inBackground]) and when the connection was lost or came back; every
  * one of those lets go of everything first. Main thread.
+ *
+ * As a [joystick] there is no picture behind the controls: the player looks
+ * at the computer's screen, so the engine helps the thumbs find them, and the
+ * joystick layouts come first.
  */
 @Stable
 class GameLinkState(
@@ -29,6 +33,7 @@ class GameLinkState(
     private val scope: CoroutineScope,
     private val density: Float,
     internal val now: () -> Long = SystemClock::uptimeMillis,
+    val joystick: Boolean = false,
 ) {
     enum class Screen { PLAY, PICK, EDIT }
 
@@ -258,19 +263,8 @@ class GameLinkState(
         own = if (own.any { it.id == result.id }) own.map { if (it.id == result.id) result else it } else own + result
         scope.launch {
             store.update { kept ->
-                if (kept.any { it.id == result.id }) {
-                    kept.map {
-                        if (it.id ==
-                            result.id
-                        ) {
-                            result
-                        } else {
-                            it
-                        }
-                    }
-                } else {
-                    kept + result
-                }
+                if (kept.none { it.id == result.id }) return@update kept + result
+                kept.map { if (it.id == result.id) result else it }
             }
         }
         if (canPlay(result)) {
@@ -346,9 +340,10 @@ class GameLinkState(
         layout = next
         before?.stop(unplug = next?.pad == null || next.pad != before.layout.pad)
         engine = next?.let { played ->
-            GameEngine(played, sink, density).also {
+            GameEngine(played, sink, density, eyesFree = joystick).also {
                 it.area = area
                 it.onPress = { if (vibrates) vibration.click() }
+                it.onEdge = { if (vibrates) vibration.tick() }
             }
         }
         sync()

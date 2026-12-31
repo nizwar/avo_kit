@@ -135,7 +135,7 @@ internal fun LayoutEditor(state: GameLinkState, editor: EditorState) {
         val controls = editor.shown
         for (control in controls.sortedBy { if (it.type.isArea) 0 else 1 }) {
             key(control.id) {
-                EditedControl(editor, control, area, onDrag = { dragging = it }, onSelect = {
+                EditedControl(editor, control, area, state.joystick, onDrag = { dragging = it }, onSelect = {
                     adding = false
                     editor.settings = false
                     editor.selected = control.id
@@ -219,6 +219,7 @@ private fun EditedControl(
     editor: EditorState,
     control: GameControl,
     area: GameEngine.Area,
+    solid: Boolean,
     onDrag: (Boolean) -> Unit,
     onSelect: () -> Unit,
 ) {
@@ -263,6 +264,7 @@ private fun EditedControl(
             editor.draft.pad,
             with(density) { rect.width.toDp() },
             with(density) { rect.height.toDp() },
+            solid = solid,
         )
         // What is touched is turned with it.
         Box(

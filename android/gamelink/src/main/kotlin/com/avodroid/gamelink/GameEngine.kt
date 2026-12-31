@@ -17,8 +17,18 @@ import kotlin.math.sqrt
  *   it stays pressed.
  * - Two controls pressing the same key count: it goes up with the last one.
  * - [cancel] lets go of everything, and every way out of playing calls it.
+ *
+ * With [eyesFree] the phone is only the controller and the player looks at
+ * the computer's screen: a stick's middle is where the thumb lands, a touch
+ * beside a control still counts for the nearest one, and [onEdge] says that a
+ * stick is all the way out.
  */
-class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private val density: Float = 1f) {
+class GameEngine(
+    val layout: GameLayout,
+    private val sink: GameLinkSink,
+    private val density: Float = 1f,
+    private val eyesFree: Boolean = false,
+) {
     /** The play area on the screen, in pixels. */
     data class Area(val left: Float, val top: Float, val width: Float, val height: Float)
 
@@ -26,6 +36,9 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
 
     /** A control was tapped: time for a short vibration. */
     var onPress: () -> Unit = {}
+
+    /** A stick reached its edge ([eyesFree]): a vibration of its own. */
+    var onEdge: () -> Unit = {}
 
     private class Finger(
         val control: GameControl,
@@ -60,6 +73,10 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
 
     /** Each stick's or D-pad's push, −1…1 with up positive. */
     private val pushes = HashMap<String, Pair<Float, Float>>()
+
+    /** How far each stick's middle moved to where the thumb landed ([eyesFree]), and the sticks that are all the way out. */
+    private val drifts = HashMap<String, Pair<Float, Float>>()
+    private val atEdge = HashSet<String>()
     private var mouseButtons = 0
     private var padButtons = 0
     private var motionStick = 0f to 0f
@@ -125,7 +142,13 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
                 else -> latched.add(control.id).also { press(control) }
             }
 
-            Type.STICK, Type.DPAD -> steerBy(finger)
+            Type.STICK, Type.DPAD -> {
+                if (eyesFree && control.type == Type.STICK && control.id !in drifts) {
+                    val rect = rect(control)
+                    drifts[control.id] = x - rect.left - rect.width / 2 to y - rect.top - rect.height / 2
+                }
+                steerBy(finger)
+            }
 
             Type.TOUCHPAD -> touch(finger, true)
 
@@ -178,7 +201,11 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
             Type.BUTTON -> if (!control.hold) release(control)
 
             // Another finger may still be on the same stick.
-            Type.STICK, Type.DPAD -> fingers.values.lastOrNull { it.control.id == control.id }?.let(::steerBy) ?: push(control, 0f, 0f)
+            Type.STICK, Type.DPAD -> fingers.values.lastOrNull { it.control.id == control.id }?.let(::steerBy) ?: run {
+                drifts.remove(control.id)
+                atEdge.remove(control.id)
+                push(control, 0f, 0f)
+            }
 
             Type.MOUSE_AREA -> if (tapped && control.tapClicks) click(GameAction.Mouse(MouseButton.LEFT), now)
 
@@ -201,6 +228,8 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         directionKeys.clear()
         held.clear()
         pushes.clear()
+        drifts.clear()
+        atEdge.clear()
         padButtons = 0
         motionStick = 0f to 0f
         steer = 0f
@@ -361,8 +390,9 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         val rect = rect(control)
         val radius = rect.width / 2
         if (radius <= 0f) return
+        val (driftX, driftY) = drifts[control.id] ?: (0f to 0f)
         // As the control sees it: a turned D-pad's up is where its upper arrow points.
-        val (acrossX, downY) = turned(finger.x - rect.left - radius, finger.y - rect.top - radius, -control.rotation)
+        val (acrossX, downY) = turned(finger.x - rect.left - radius - driftX, finger.y - rect.top - radius - driftY, -control.rotation)
         val x = acrossX / radius
         val y = -downY / radius
         if (control.type == Type.DPAD) {
@@ -380,6 +410,8 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         }
         // The knob reaches the edge before the finger leaves the ring.
         val reach = hypot(x, y) / STICK_TRAVEL
+        if (eyesFree && reach >= 1f && atEdge.add(control.id)) onEdge()
+        if (reach < EDGE_LEFT) atEdge.remove(control.id)
         if (reach <= STICK_DEAD) return push(control, 0f, 0f)
         val strength = ((min(reach, 1f) - STICK_DEAD) / (1f - STICK_DEAD))
         push(control, x / hypot(x, y) * strength, y / hypot(x, y) * strength)
@@ -453,8 +485,12 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
     /** Where [control] is on the screen, whole inside the play area. */
     fun rect(control: GameControl): Area = rect(control, area, density)
 
-    private fun hit(x: Float, y: Float): GameControl? {
-        val slop = HIT_SLOP_DP * density
+    /** What a finger at ([x], [y]) takes; [eyesFree], beside every control and off the areas, the nearest one still. */
+    private fun hit(x: Float, y: Float): GameControl? =
+        control(x, y, HIT_SLOP_DP) ?: areaAt(x, y) ?: if (eyesFree) NEAR_SLOPS_DP.firstNotNullOfOrNull { control(x, y, it) } else null
+
+    private fun control(x: Float, y: Float, slopDp: Float): GameControl? {
+        val slop = slopDp * density
         val near = layout.controls.withIndex().filter { (_, control) -> !control.type.isArea }.mapNotNull { (index, control) ->
             val rect = rect(control)
             val (fromX, fromY) = turned(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, -control.rotation)
@@ -465,8 +501,7 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
             }
         }
         // Between two that overlap, the one the finger is closer to the middle of.
-        near.minWithOrNull(compareBy({ it.second }, { -it.third }))?.let { return it.first }
-        return areaAt(x, y)
+        return near.minWithOrNull(compareBy({ it.second }, { -it.third }))?.first
     }
 
     /** The topmost area there, of [type] when given. */
@@ -482,6 +517,9 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
 
     /** Where a stick's knob or a D-pad's push is, −1…1 with up positive. */
     fun push(control: GameControl): Pair<Float, Float> = pushes[control.id] ?: (0f to 0f)
+
+    /** How far a held stick stands from its place, in pixels: where the thumb landed ([eyesFree]). */
+    fun drift(control: GameControl): Pair<Float, Float> = drifts[control.id] ?: (0f to 0f)
 
     companion object {
         private const val MOTION = "motion"
@@ -500,6 +538,12 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         /** How far a finger goes on a button before it aims as well. */
         const val SWIPE_SLOP_DP = 4f
         const val HIT_SLOP_DP = 6f
+
+        /** How far beside a control a touch still counts when nobody looks at the phone, the nearest control first. */
+        val NEAR_SLOPS_DP = listOf(12f, 18f, 25f, 32f)
+
+        /** A stick back inside this far may say again that it reached its edge. */
+        const val EDGE_LEFT = 0.9f
         const val PULSE_MS = 50L
         const val MAX_TICK_MS = 50L
         const val LOOK_POINTS_PER_DEGREE = 12f

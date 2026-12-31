@@ -155,7 +155,10 @@ private fun PlayedControl(state: GameLinkState, engine: GameEngine, control: Gam
     val name = control.name(context, engine.layout.pad)
     Box(
         Modifier
-            .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+            .offset {
+                val (x, y) = if (state.version >= 0) engine.drift(control) else 0f to 0f
+                IntOffset((rect.left + x).roundToInt(), (rect.top + y).roundToInt())
+            }
             .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
             .testTag(GameLinkTags.control(control.id))
             .semantics {
@@ -178,6 +181,7 @@ private fun PlayedControl(state: GameLinkState, engine: GameEngine, control: Gam
             with(density) { rect.height.toDp() },
             pressed = { state.version >= 0 && engine.isPressed(control) },
             push = { if (state.version >= 0) engine.push(control) else 0f to 0f },
+            solid = state.joystick,
         )
     }
 }

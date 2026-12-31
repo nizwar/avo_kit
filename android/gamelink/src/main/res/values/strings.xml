@@ -7,6 +7,11 @@
     <string name="gamelink_template_arrows">Arrow Keys</string>
     <string name="gamelink_template_driving">Driving</string>
     <string name="gamelink_template_mouse">Mouse</string>
+    <string name="gamelink_template_two_sticks">Two Sticks</string>
+    <string name="gamelink_template_one_stick">One Stick</string>
+    <string name="gamelink_template_retro">Retro</string>
+    <string name="gamelink_template_arcade">Arcade</string>
+    <string name="gamelink_template_tilt">Tilt Racing</string>
     <string name="gamelink_label_fire">Fire</string>
     <string name="gamelink_label_aim">Aim</string>
     <string name="gamelink_label_jump">Jump</string>
@@ -62,6 +67,7 @@
     <string name="gamelink_custom">Custom</string>
     <string name="gamelink_vibrate">Vibrate when tapped</string>
     <string name="gamelink_layouts_mine">My layouts</string>
+    <string name="gamelink_layouts_joystick">Joystick</string>
     <string name="gamelink_layouts_keyboard">Keyboard and mouse</string>
     <string name="gamelink_layouts_controller">Controllers</string>
     <string name="gamelink_no_controller">Avo Hub on this computer can’t act as a controller yet. Keyboard and mouse layouts work.</string>

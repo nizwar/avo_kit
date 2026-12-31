@@ -15,17 +15,23 @@ import android.os.Vibrator
 internal class GameVibration(context: Context) {
     private val motor: Vibrator? = context.getSystemService(Vibrator::class.java)?.takeIf { it.hasVibrator() }
     private val click = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+    private val tick = VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
 
     /** The phone can vibrate; many tablets can't. */
     val works: Boolean get() = motor != null
 
-    fun click() {
+    fun click() = play(click)
+
+    /** Lighter than a click: a stick is all the way out. */
+    fun tick() = play(tick)
+
+    private fun play(effect: VibrationEffect) {
         val motor = motor ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            motor.vibrate(click, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
+            motor.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
         } else {
             @Suppress("DEPRECATION")
-            motor.vibrate(click, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
+            motor.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
         }
     }
 }

@@ -6,6 +6,11 @@
     <string name="gamelink_template_arrows">Tombol Panah</string>
     <string name="gamelink_template_driving">Balapan</string>
     <string name="gamelink_template_mouse">Mouse</string>
+    <string name="gamelink_template_two_sticks">Dua Stik</string>
+    <string name="gamelink_template_one_stick">Satu Stik</string>
+    <string name="gamelink_template_retro">Retro</string>
+    <string name="gamelink_template_arcade">Arcade</string>
+    <string name="gamelink_template_tilt">Balap Miring</string>
     <string name="gamelink_label_fire">Tembak</string>
     <string name="gamelink_label_aim">Bidik</string>
     <string name="gamelink_label_jump">Lompat</string>
@@ -61,6 +66,7 @@
     <string name="gamelink_custom">Custom</string>
     <string name="gamelink_vibrate">Getar saat diketuk</string>
     <string name="gamelink_layouts_mine">Tata letak saya</string>
+    <string name="gamelink_layouts_joystick">Joystick</string>
     <string name="gamelink_layouts_keyboard">Keyboard dan mouse</string>
     <string name="gamelink_layouts_controller">Controller</string>
     <string name="gamelink_no_controller">Avo Hub di komputer ini belum bisa menjadi controller. Tata letak keyboard dan mouse tetap bisa dipakai.</string>
