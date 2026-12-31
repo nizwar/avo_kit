@@ -1,27 +1,41 @@
 package com.avodroid.gamelink.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -29,6 +43,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.avodroid.gamelink.GameLayout
+import com.avodroid.gamelink.R
 
 @Composable
 internal fun Label(
@@ -114,5 +130,70 @@ internal fun SliderRow(
             Label(text, look.body, look.textSecondary)
         }
         look.Slider(value, onChange, range, step, title, text, Modifier)
+    }
+}
+
+/** A card in the middle, over everything; a tap beside it is [onLeave]. */
+@Composable
+internal fun MiddleCard(onLeave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val look = LocalGameLinkLook.current
+    Box(
+        Modifier.fillMaxSize().background(look.ground.copy(alpha = 0.6f)).pointerInput(Unit) {
+            detectTapGestures { onLeave() }
+        }.imePadding(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .padding(24.dp)
+                .widthIn(max = 380.dp)
+                .clip(look.panelShape)
+                .background(look.panel)
+                .border(1.dp, look.hairline, look.panelShape)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            content = content,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ColumnScope.CardButtons(content: @Composable () -> Unit) = FlowRow(
+    Modifier.align(Alignment.End),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) { content() }
+
+/** Asks what a layout is called; [name] is what it is called now, [placeholder] what it gets with nothing written. */
+@Composable
+internal fun NameCard(title: String, name: String, placeholder: String, done: String, onName: (String) -> Unit, onLeave: () -> Unit) {
+    val look = LocalGameLinkLook.current
+    var text by remember { mutableStateOf(name) }
+    BackHandler { onLeave() }
+    MiddleCard(onLeave) {
+        Heading(title)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            look.TextField(
+                text,
+                { text = it.take(GameLayout.MAX_NAME) },
+                stringResource(R.string.gamelink_name),
+                placeholder,
+                Modifier.fillMaxWidth().testTag(GameLinkTags.NAME),
+            )
+            Label(stringResource(R.string.gamelink_name_hint), look.small, look.textTertiary)
+        }
+        CardButtons {
+            look.Button(stringResource(R.string.gamelink_cancel), onLeave, Modifier, GameLinkLook.ButtonKind.SECONDARY, true)
+            look.Button(
+                done,
+                { onName(text.trim().ifEmpty { placeholder }) },
+                Modifier.testTag(GameLinkTags.NAME_DONE),
+                GameLinkLook.ButtonKind.PRIMARY,
+                true,
+            )
+        }
     }
 }

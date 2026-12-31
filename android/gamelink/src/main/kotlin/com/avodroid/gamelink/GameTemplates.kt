@@ -62,7 +62,7 @@ object GameTemplates {
                 button("z", 0.80f, 0.82f, 72f, "key:Z"),
                 button("x", 0.92f, 0.62f, 72f, "key:X"),
                 button("c", 0.80f, 0.46f, 60f, "key:C"),
-                button("space", 0.68f, 0.88f, 60f, "key:Space"),
+                button("space", 0.62f, 0.88f, 120f, "key:Space").shaped(ControlShape.PILL, 52f),
                 button("shift", 0.68f, 0.62f, 56f, "key:Shift"),
                 button("return", 0.92f, 0.12f, 52f, "key:Return"),
                 button("esc", 0.06f, 0.10f, 44f, "key:Escape"),
@@ -74,9 +74,9 @@ object GameTemplates {
             controls = listOf(
                 button("left", 0.09f, 0.72f, 92f, "key:A", label = "◀"),
                 button("right", 0.24f, 0.72f, 92f, "key:D", label = "▶"),
-                button("gas", 0.92f, 0.62f, 96f, "key:W", label = "Gas"),
-                button("brake", 0.77f, 0.76f, 80f, "key:S", label = "Brake"),
-                button("handbrake", 0.65f, 0.88f, 56f, "key:Space", label = "Drift"),
+                button("gas", 0.92f, 0.62f, 84f, "key:W", label = "Gas").pedal(136f),
+                button("brake", 0.78f, 0.68f, 84f, "key:S", label = "Brake").pedal(100f),
+                button("handbrake", 0.62f, 0.86f, 96f, "key:Space", label = "Drift").shaped(ControlShape.PILL, 48f),
                 button("camera", 0.92f, 0.12f, 44f, "key:C"),
                 button("horn", 0.84f, 0.12f, 44f, "key:H"),
                 button("esc", 0.06f, 0.10f, 44f, "key:Escape"),
@@ -121,14 +121,14 @@ object GameTemplates {
             pad("b", 0.95f, 0.53f, 56f),
             pad("x", 0.81f, 0.53f, 56f),
             pad("y", 0.88f, 0.36f, 56f),
-            pad("leftTrigger", 0.06f, 0.10f, 56f),
-            pad("leftShoulder", 0.16f, 0.10f, 52f),
-            pad("rightShoulder", 0.84f, 0.10f, 52f),
-            pad("rightTrigger", 0.94f, 0.10f, 56f),
+            pad("leftTrigger", 0.06f, 0.10f, 68f).shaped(ControlShape.RECTANGLE, 48f),
+            pad("leftShoulder", 0.17f, 0.10f, 76f).shaped(ControlShape.PILL, 44f),
+            pad("rightShoulder", 0.83f, 0.10f, 76f).shaped(ControlShape.PILL, 44f),
+            pad("rightTrigger", 0.94f, 0.10f, 68f).shaped(ControlShape.RECTANGLE, 48f),
             pad("leftThumbstick", 0.05f, 0.88f, 44f),
             pad("rightThumbstick", 0.95f, 0.90f, 44f),
-            pad("options", 0.30f, 0.10f, 44f),
-            pad("menu", 0.70f, 0.10f, 44f),
+            pad("options", 0.30f, 0.10f, 60f).shaped(ControlShape.PILL, 40f),
+            pad("menu", 0.70f, 0.10f, 60f).shaped(ControlShape.PILL, 40f),
             pad("home", 0.50f, 0.90f, 44f),
         )
         if (kind.isPlayStation) {
@@ -140,6 +140,11 @@ object GameTemplates {
 
     private fun button(id: String, x: Float, y: Float, size: Float, action: String, label: String = "", hold: Boolean = false) =
         GameControl(id, Type.BUTTON, x, y, size, label = label, actions = listOf(GameAction.parse(action)!!), hold = hold)
+
+    private fun GameControl.shaped(shape: ControlShape, height: Float) = copy(shape = shape, height = height)
+
+    /** As high as a foot pedal is. */
+    private fun GameControl.pedal(height: Float) = shaped(ControlShape.RECTANGLE, height)
 
     private fun pad(button: String, x: Float, y: Float, size: Float) = button(button, x, y, size, "pad:$button")
 

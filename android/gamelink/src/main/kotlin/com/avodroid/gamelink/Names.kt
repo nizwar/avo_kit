@@ -111,6 +111,16 @@ internal val GameControl.Type.title: Int
         GameControl.Type.TOUCHPAD -> R.string.gamelink_type_touchpad
     }
 
+internal val ControlShape.title: Int
+    get() = when (this) {
+        ControlShape.CIRCLE -> R.string.gamelink_shape_circle
+        ControlShape.RECTANGLE -> R.string.gamelink_shape_rectangle
+        ControlShape.PILL -> R.string.gamelink_shape_pill
+        ControlShape.DIAMOND -> R.string.gamelink_shape_diamond
+        ControlShape.TRIANGLE -> R.string.gamelink_shape_triangle
+        ControlShape.HEXAGON -> R.string.gamelink_shape_hexagon
+    }
+
 internal val Directions.title: Int
     get() = when (this) {
         Directions.WASD -> R.string.gamelink_directions_wasd

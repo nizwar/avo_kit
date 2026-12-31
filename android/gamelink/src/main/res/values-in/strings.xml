@@ -110,4 +110,18 @@
     <string name="gamelink_move_right">Geser ke kanan</string>
     <string name="gamelink_move_up">Geser ke atas</string>
     <string name="gamelink_move_down">Geser ke bawah</string>
+    <string name="gamelink_shape">Bentuk</string>
+    <string name="gamelink_shape_circle">Lingkaran</string>
+    <string name="gamelink_shape_rectangle">Persegi</string>
+    <string name="gamelink_shape_pill">Kapsul</string>
+    <string name="gamelink_shape_diamond">Belah ketupat</string>
+    <string name="gamelink_shape_triangle">Segitiga</string>
+    <string name="gamelink_shape_hexagon">Segi enam</string>
+    <string name="gamelink_rotation">Putaran</string>
+    <string name="gamelink_degrees">%1$d°</string>
+    <string name="gamelink_rename">Ganti Nama</string>
+    <string name="gamelink_save">Simpan</string>
+    <string name="gamelink_create">Buat</string>
+    <string name="gamelink_name_new">Beri nama tata letak</string>
+    <string name="gamelink_name_hint">Misalnya nama game-nya.</string>
 </resources>

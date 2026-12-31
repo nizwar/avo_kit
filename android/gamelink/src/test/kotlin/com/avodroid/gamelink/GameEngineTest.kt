@@ -49,6 +49,64 @@ class GameEngineTest {
     }
 
     @Test
+    fun aButtonIsTouchedWhereItsShapeIs() {
+        fun hit(control: GameControl, x: Float, y: Float): Boolean {
+            val engine = keyboard(control)
+            return engine.down(1, 400f + x, 180f + y, 0).also { engine.up(1, 10) }
+        }
+
+        fun shaped(shape: ControlShape, width: Float, height: Float, rotation: Float = 0f) =
+            button("b", 0.5f, "key:B").copy(width = width, height = height, shape = shape, rotation = rotation)
+        // A wide pill: its ends, not above and below it.
+        val pill = shaped(ControlShape.PILL, 160f, 40f)
+        assertTrue(hit(pill, 78f, 0f))
+        assertFalse(hit(pill, 0f, 40f))
+        assertFalse("past its round end", hit(pill, 78f, 22f))
+        // Turned upright it is the other way round; at an angle it follows.
+        assertTrue(hit(pill.copy(rotation = 90f), 0f, 78f))
+        assertFalse(hit(pill.copy(rotation = 90f), 78f, 0f))
+        assertTrue("clockwise: right and down", hit(pill.copy(rotation = 45f), 50f, 50f))
+        assertFalse(hit(pill.copy(rotation = 45f), 50f, -50f))
+        // A rectangle has corners, a circle of the same size hasn't.
+        assertTrue(hit(shaped(ControlShape.RECTANGLE, 80f, 120f), 38f, 58f))
+        assertFalse(hit(shaped(ControlShape.CIRCLE, 80f, 120f), 38f, 58f))
+        // A triangle is wide at its base; turned over, at its top.
+        val triangle = shaped(ControlShape.TRIANGLE, 120f, 120f)
+        assertTrue(hit(triangle, 50f, 55f))
+        assertFalse(hit(triangle, 50f, -50f))
+        assertTrue(hit(triangle.copy(rotation = 180f), 50f, -55f))
+        assertFalse(hit(triangle.copy(rotation = 180f), 50f, 50f))
+        for (shape in ControlShape.entries) assertTrue("$shape", hit(shaped(shape, 60f, 90f, 30f), 0f, 0f))
+        assertFalse(hit(shaped(ControlShape.DIAMOND, 120f, 120f), 45f, 45f))
+        assertTrue(hit(shaped(ControlShape.HEXAGON, 120f, 120f), 40f, 40f))
+    }
+
+    @Test
+    fun aTurnedButtonIsWholeOnTheScreen() {
+        val area = GameEngine.Area(10f, 20f, 800f, 360f)
+        val pedal = GameControl("gas", Type.BUTTON, 1f, 1f, 60f, 200f, shape = ControlShape.RECTANGLE, rotation = 90f)
+        val rect = GameEngine.rect(pedal, area, 1f)
+        // Lying on its side: 200 wide and 60 high in the corner.
+        assertEquals(810f - 100f, rect.left + rect.width / 2, 0.01f)
+        assertEquals(380f - 30f, rect.top + rect.height / 2, 0.01f)
+        assertEquals(60f to 200f, rect.width to rect.height)
+    }
+
+    @Test
+    fun aTurnedDpadPushesWhereItsArrowsPoint() {
+        val engine = keyboard(GameControl("pad", Type.DPAD, 0.5f, 0.5f, 160f, directions = Directions.ARROWS, rotation = 90f))
+        // Its upper arrow points right now.
+        engine.down(1, 470f, 180f, 0)
+        assertEquals(setOf("Up"), sink.keys)
+        engine.move(1, 400f, 250f)
+        assertEquals(setOf("Right"), sink.keys)
+        engine.move(1, 330f, 180f)
+        assertEquals(setOf("Down"), sink.keys)
+        engine.up(1, 300)
+        assertTrue(sink.keys.isEmpty())
+    }
+
+    @Test
     fun aKeyTwoControlsPressGoesUpWithTheLast() {
         val engine = keyboard(
             button("one", 0.2f, "key:W"),

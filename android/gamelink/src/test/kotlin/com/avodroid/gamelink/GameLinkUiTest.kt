@@ -321,8 +321,13 @@ class GameLinkUiTest {
     @Test
     fun customStartsEmptyAndPressesTheKeysChosen() {
         show()
-        // Nothing added: nothing kept, and back to the choice.
+        // Asked for a name first; nothing written is fine.
         tag(GameLinkTags.CUSTOM).performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        tag(GameLinkTags.PICKER).assertIsDisplayed()
+        tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.NAME_DONE).performClick()
+        // Nothing added: nothing kept, and back to the choice.
         tag(GameLinkTags.EDITOR).assertIsDisplayed()
         compose.onNodeWithText("Tap Add for your first button or stick.").assertIsDisplayed()
         tag(GameLinkTags.DONE).performClick()
@@ -330,6 +335,7 @@ class GameLinkUiTest {
         assertTrue(store.own.value.isEmpty())
 
         tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.NAME_DONE).performClick()
         tag(GameLinkTags.ADD).performClick()
         compose.onNodeWithText("Stick").performClick()
         tag(GameLinkTags.CLOSE).performClick()
@@ -362,7 +368,100 @@ class GameLinkUiTest {
         // The next one has a name of its own.
         compose.runOnIdle { state.pick() }
         tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.NAME_DONE).performClick()
         assertEquals("Custom 2", state.editor!!.draft.name)
+    }
+
+    @Test
+    fun aLayoutIsNamedAfterItsGameAndRenamedFromItsCard() {
+        show()
+        tag(GameLinkTags.CUSTOM).performClick()
+        tag(GameLinkTags.NAME).performTextReplacement("  DiRT 3 ")
+        tag(GameLinkTags.NAME_DONE).performClick()
+        tag(GameLinkTags.ADD).performClick()
+        compose.onNodeWithText("Button").performClick()
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.DONE).performClick()
+        val kept = store.own.value.single()
+        assertEquals("DiRT 3", kept.name)
+        compose.runOnIdle { state.pick() }
+        compose.onNodeWithText("DiRT 3").assertIsDisplayed()
+        tag(GameLinkTags.more(kept.id)).performClick()
+        tag(GameLinkTags.RENAME).performScrollTo().performClick()
+        // Emptied, it keeps the name it has.
+        tag(GameLinkTags.NAME).performTextReplacement("")
+        tag(GameLinkTags.NAME_DONE).performClick()
+        assertEquals("DiRT 3", store.own.value.single().name)
+        tag(GameLinkTags.more(kept.id)).performClick()
+        tag(GameLinkTags.RENAME).performScrollTo().performClick()
+        tag(GameLinkTags.NAME).performTextReplacement("DiRT Rally")
+        tag(GameLinkTags.NAME_DONE).performClick()
+        assertEquals(kept.copy(name = "DiRT Rally"), store.own.value.single())
+        assertEquals("DiRT Rally", state.layout?.name)
+        compose.onNodeWithText("DiRT Rally").assertIsDisplayed()
+        // It is still the one that is played.
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.PLAY).assertIsDisplayed()
+        assertEquals(kept.id, state.layout?.id)
+    }
+
+    @Test
+    fun aButtonIsShapedSizedAndTurnedInTheEditor() {
+        show(Store(played = GameTemplates.ARROWS))
+        compose.runOnIdle { state.edit() }
+
+        fun now() = state.editor!!.draft.controls.first { it.id == "c" }
+
+        /** Drags a handle by so much, in steps. */
+        fun drag(handle: String, x: Float, y: Float) {
+            tag(handle).performTouchInput {
+                down(center)
+                repeat(20) { moveBy(Offset(x / 20, y / 20)) }
+                up()
+            }
+            compose.waitForIdle()
+        }
+        tag(GameLinkTags.TURN).assertDoesNotExist()
+        tag(GameLinkTags.control("c")).performClick()
+        tag(GameLinkTags.shape("rectangle")).performScrollTo().performClick()
+        assertEquals(ControlShape.RECTANGLE, now().shape)
+        // Its corner: both ways, each its own.
+        val before = now()
+        drag(GameLinkTags.SIZE, 20f, 0f)
+        assertTrue("${now()}", now().width in before.width + 20f..before.width + 42f)
+        assertEquals(before.height, now().height, 4f)
+        // A quarter turn, from above it to its right.
+        val sized = now()
+        val reach = sized.height / 2 + 30
+        drag(GameLinkTags.TURN, reach, reach)
+        assertEquals(90f, now().rotation, 0f)
+        assertEquals("only turned", sized.copy(rotation = 90f), now())
+        // Turned, its corner still follows the finger: down the screen is its width now.
+        drag(GameLinkTags.SIZE, 0f, 20f)
+        assertTrue("${now()}", now().width > sized.width + 15f)
+        assertEquals(sized.height, now().height, 4f)
+        // And it moves where the finger goes on the screen, not the way it is turned.
+        val turned = now()
+        tag(GameLinkTags.control("c")).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, 8f)) }
+            up()
+        }
+        assertTrue("${turned.y} to ${now().y}", now().y > turned.y + 0.1f)
+        assertEquals(turned.x, now().x, 0.01f)
+        tag("slider Rotation").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(-30f) }
+        assertEquals(-30f, now().rotation, 0f)
+        tag("slider Height").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(120f) }
+        assertEquals(120f, now().height, 0f)
+        // A stick has nothing to turn, but its size.
+        compose.runOnIdle { state.editor!!.add(GameControl.Type.STICK) }
+        tag(GameLinkTags.TURN).assertDoesNotExist()
+        drag(GameLinkTags.SIZE, 15f, 15f)
+        val stick = state.editor!!.control!!
+        assertTrue("$stick", stick.width > 160f && stick.width == stick.height)
+        tag(GameLinkTags.CLOSE).performClick()
+        tag(GameLinkTags.DONE).performClick()
+        assertEquals(ControlShape.RECTANGLE, store.own.value.single().controls.first { it.id == "c" }.shape)
     }
 
     @Test

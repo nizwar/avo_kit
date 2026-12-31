@@ -68,6 +68,8 @@ object LayoutJson {
             .put("height", control.height.toDouble())
             .put("opacity", control.opacity.toDouble())
         if (control.label.isNotEmpty()) json.put("label", control.label)
+        if (control.shape != ControlShape.CIRCLE) json.put("shape", control.shape.token)
+        if (control.rotation != 0f) json.put("rotation", control.rotation.toDouble())
         when (control.type) {
             GameControl.Type.BUTTON -> json.put("actions", JSONArray(control.actions.map { it.token })).put("hold", control.hold)
 
@@ -94,6 +96,8 @@ object LayoutJson {
             height = json.float("height", width),
             label = json.optString("label"),
             opacity = json.float("opacity", GameControl.DEFAULT_OPACITY),
+            shape = ControlShape.entries.firstOrNull { it.token == json.optString("shape") } ?: ControlShape.CIRCLE,
+            rotation = json.float("rotation", 0f),
             actions = if (actions ==
                 null
             ) {

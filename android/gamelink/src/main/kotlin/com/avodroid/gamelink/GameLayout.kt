@@ -37,8 +37,8 @@ enum class Directions(val token: String) {
 /**
  * One control on the screen. ([x], [y]) is its centre as a share of the play
  * area, so a layout fits every screen; [width] and [height] are dp for
- * buttons, sticks and D-pads (which are as high as wide) and shares of the
- * play area for the two areas.
+ * buttons, sticks and D-pads (these two are as high as wide) and shares of
+ * the play area for the two areas, both before [rotation].
  */
 data class GameControl(
     val id: String,
@@ -50,6 +50,10 @@ data class GameControl(
     /** What it says; empty: its first action's name. */
     val label: String = "",
     val opacity: Float = DEFAULT_OPACITY,
+    /** BUTTON. */
+    val shape: ControlShape = ControlShape.CIRCLE,
+    /** BUTTON, DPAD: degrees it is turned clockwise; a D-pad's directions turn with it. */
+    val rotation: Float = 0f,
     /** BUTTON: everything it presses at once. */
     val actions: List<GameAction> = emptyList(),
     /** BUTTON: a tap holds it down until the next tap. */
@@ -73,21 +77,34 @@ data class GameControl(
 
         /** Its size is a share of the play area, and it lies under the other controls. */
         val isArea: Boolean get() = this == MOUSE_AREA || this == TOUCHPAD
+
+        /** Turning it changes something; a stick is the same all round. */
+        val turns: Boolean get() = this == BUTTON || this == DPAD
     }
 
     /** Within what the editor allows, whatever a file said. */
     fun clamped(): GameControl {
         val sizes = sizes(type)
+        val wide = width.finiteOr(sizes.start).coerceIn(sizes)
         return copy(
             x = x.finiteOr(0.5f).coerceIn(0f, 1f),
             y = y.finiteOr(0.5f).coerceIn(0f, 1f),
-            width = width.finiteOr(sizes.start).coerceIn(sizes),
-            height = height.finiteOr(sizes.start).coerceIn(sizes),
+            width = wide,
+            height = if (type == Type.STICK || type == Type.DPAD) wide else height.finiteOr(sizes.start).coerceIn(sizes),
+            shape = if (type == Type.BUTTON) shape else ControlShape.CIRCLE,
+            rotation = if (type.turns) turn(rotation.finiteOr(0f)) else 0f,
             label = label.take(MAX_LABEL),
             opacity = opacity.finiteOr(DEFAULT_OPACITY).coerceIn(MIN_OPACITY, 1f),
             actions = actions.distinct().take(MAX_ACTIONS),
             speed = speed.finiteOr(defaultSpeed(type)).coerceIn(speeds(type)),
         )
+    }
+
+    /** As big as [size] (its longer side) with the same proportions, neither side beyond what a control may have. */
+    fun scaledTo(size: Float): GameControl {
+        val longer = maxOf(width, height)
+        if (longer <= 0f) return this
+        return copy(width = width * size / longer, height = height * size / longer).clamped()
     }
 
     companion object {
@@ -104,9 +121,19 @@ data class GameControl(
         fun speeds(type: Type): ClosedFloatingPointRange<Float> = if (type == Type.MOUSE_AREA) 0.2f..10f else 0.2f..4f
 
         fun sizes(type: Type): ClosedFloatingPointRange<Float> = when (type) {
-            Type.BUTTON -> 40f..160f
+            Type.BUTTON -> 40f..240f
             Type.STICK, Type.DPAD -> 96f..260f
             Type.MOUSE_AREA, Type.TOUCHPAD -> 0.15f..1f
+        }
+
+        /** [degrees] as −180…180, straight up as 0. */
+        fun turn(degrees: Float): Float {
+            val turned = degrees % 360f
+            return when {
+                turned > 180f -> turned - 360f
+                turned < -180f -> turned + 360f
+                else -> turned
+            }
         }
 
         fun newId(): String = UUID.randomUUID().toString().take(8)

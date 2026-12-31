@@ -111,4 +111,18 @@
     <string name="gamelink_move_right">Move right</string>
     <string name="gamelink_move_up">Move up</string>
     <string name="gamelink_move_down">Move down</string>
+    <string name="gamelink_shape">Shape</string>
+    <string name="gamelink_shape_circle">Circle</string>
+    <string name="gamelink_shape_rectangle">Rectangle</string>
+    <string name="gamelink_shape_pill">Pill</string>
+    <string name="gamelink_shape_diamond">Diamond</string>
+    <string name="gamelink_shape_triangle">Triangle</string>
+    <string name="gamelink_shape_hexagon">Hexagon</string>
+    <string name="gamelink_rotation">Rotation</string>
+    <string name="gamelink_degrees">%1$d°</string>
+    <string name="gamelink_rename">Rename</string>
+    <string name="gamelink_save">Save</string>
+    <string name="gamelink_create">Create</string>
+    <string name="gamelink_name_new">Name your layout</string>
+    <string name="gamelink_name_hint">The name of the game, for example.</string>
 </resources>

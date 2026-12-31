@@ -361,8 +361,10 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         val rect = rect(control)
         val radius = rect.width / 2
         if (radius <= 0f) return
-        val x = (finger.x - rect.left - radius) / radius
-        val y = -(finger.y - rect.top - radius) / radius
+        // As the control sees it: a turned D-pad's up is where its upper arrow points.
+        val (acrossX, downY) = turned(finger.x - rect.left - radius, finger.y - rect.top - radius, -control.rotation)
+        val x = acrossX / radius
+        val y = -downY / radius
         if (control.type == Type.DPAD) {
             // Eight ways; the middle is none.
             fun way(value: Float) = if (value > DPAD_PRESS) {
@@ -455,8 +457,12 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         val slop = HIT_SLOP_DP * density
         val near = layout.controls.withIndex().filter { (_, control) -> !control.type.isArea }.mapNotNull { (index, control) ->
             val rect = rect(control)
-            val distance = hypot(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2)
-            if (distance <= rect.width / 2 + slop) Triple(control, distance / rect.width, index) else null
+            val (fromX, fromY) = turned(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, -control.rotation)
+            if (control.shape.contains(fromX, fromY, rect.width, rect.height, slop)) {
+                Triple(control, hypot(fromX / rect.width, fromY / rect.height), index)
+            } else {
+                null
+            }
         }
         // Between two that overlap, the one the finger is closer to the middle of.
         near.minWithOrNull(compareBy({ it.second }, { -it.third }))?.let { return it.first }
@@ -503,13 +509,24 @@ class GameEngine(val layout: GameLayout, private val sink: GameLinkSink, private
         const val STEER_FULL = 35f
         const val GRAVITY_FOLLOW = 0.2f
 
+        /** [control]'s box before it is turned about its middle. */
         fun rect(control: GameControl, area: Area, density: Float): Area {
             val width = if (control.type.isArea) control.width * area.width else control.width * density
-            val height = if (control.type.isArea) control.height * area.height else width
-
-            // Whole on the screen, whatever screen the layout was made on.
-            fun start(share: Float, length: Float, whole: Float) = (share * whole - length / 2).coerceIn(0f, maxOf(0f, whole - length))
-            return Area(area.left + start(control.x, width, area.width), area.top + start(control.y, height, area.height), width, height)
+            val height = when {
+                control.type.isArea -> control.height * area.height
+                control.type == Type.BUTTON -> control.height * density
+                else -> width
+            }
+            // Whole on the screen as it is turned, whatever screen the layout was made on.
+            val (across, down) = turnedSize(width, height, if (control.type == Type.BUTTON) control.rotation else 0f)
+            fun middle(share: Float, length: Float, whole: Float) =
+                (share * whole - length / 2).coerceIn(0f, maxOf(0f, whole - length)) + length / 2
+            return Area(
+                area.left + middle(control.x, across, area.width) - width / 2,
+                area.top + middle(control.y, down, area.height) - height / 2,
+                width,
+                height,
+            )
         }
     }
 }

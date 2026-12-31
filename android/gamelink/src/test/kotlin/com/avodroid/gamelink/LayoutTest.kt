@@ -82,10 +82,41 @@ class LayoutTest {
         assertEquals(listOf(GameAction.Key(GameKey.of("W"))), button.actions)
         assertEquals(1f, button.x, 0f)
         assertEquals(0f, button.y, 0f)
-        assertEquals(160f, button.width, 0f)
+        assertEquals(240f, button.width, 0f)
         assertEquals("far too lo", button.label)
         // No controller: the stick drives keys.
         assertFalse(layout.controls[1].directions.needsPad)
+    }
+
+    @Test
+    fun shapeSizeAndTurnAreKeptAndOldLayoutsStayRound() {
+        val pedal = GameControl("gas", Type.BUTTON, 0.5f, 0.5f, 70f, 130f, shape = ControlShape.RECTANGLE, rotation = -35f)
+        val pad = GameControl("pad", Type.DPAD, 0.5f, 0.5f, 150f, rotation = 45f)
+        // A stick is the same all round, and as high as wide.
+        val stick = GameControl("stick", Type.STICK, 0.5f, 0.5f, 150f, 99f, shape = ControlShape.HEXAGON, rotation = 45f)
+        val turned = GameControl("round", Type.BUTTON, 0.5f, 0.5f, 60f, rotation = 725f)
+        val read = LayoutJson.read(
+            LayoutJson.write(listOf(GameLayout("a", "DiRT 3", controls = listOf(pedal, pad, stick, turned)))),
+        ).single()
+        assertEquals("DiRT 3", read.name)
+        assertEquals(pedal, read.controls[0])
+        assertEquals(pad, read.controls[1])
+        assertEquals(GameControl("stick", Type.STICK, 0.5f, 0.5f, 150f), read.controls[2])
+        assertEquals(5f, read.controls[3].rotation, 0.01f)
+        val old = """{"layouts":[{"id":"a","controls":[
+            {"id":"1","type":"button","width":64,"height":64,"shape":"cloud","rotation":"up"}]}]}"""
+        val button = LayoutJson.read(old).single().controls.single()
+        assertEquals(ControlShape.CIRCLE, button.shape)
+        assertEquals(0f, button.rotation, 0f)
+        assertEquals(64f to 64f, button.width to button.height)
+    }
+
+    @Test
+    fun sizingKeepsTheProportions() {
+        val pedal = GameControl("gas", Type.BUTTON, 0.5f, 0.5f, 60f, 120f, shape = ControlShape.RECTANGLE)
+        assertEquals(90f to 180f, pedal.scaledTo(180f).let { it.width to it.height })
+        // Neither side gets too thin for a finger.
+        assertEquals(40f to 40f, pedal.scaledTo(40f).let { it.width to it.height })
     }
 
     @Test

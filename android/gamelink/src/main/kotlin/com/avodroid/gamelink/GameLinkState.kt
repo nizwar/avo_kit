@@ -189,6 +189,15 @@ class GameLinkState(
         scope.launch { store.update { kept -> kept.filter { it.id != layout.id } } }
     }
 
+    internal fun rename(layout: GameLayout, name: String) {
+        val next = name.trim().take(GameLayout.MAX_NAME)
+        if (next.isEmpty() || layout.isTemplate) return
+        fun List<GameLayout>.renamed() = map { if (it.id == layout.id) it.copy(name = next) else it }
+        own = own.renamed()
+        if (this.layout?.id == layout.id) this.layout?.let { use(it.copy(name = next)) }
+        scope.launch { store.update { it.renamed() } }
+    }
+
     private fun isFull(): Boolean {
         full = own.size >= GameLayout.MAX_LAYOUTS
         return full
@@ -226,10 +235,16 @@ class GameLinkState(
         sync()
     }
 
+    /** Whether another layout fits; says so when none does. */
+    internal fun hasRoom(): Boolean = !isFull()
+
+    /** What a new layout is called unless the player names it. */
+    internal fun newName(): String = freeName(context.getString(R.string.gamelink_custom))
+
     /** Edits a layout with nothing on it yet; Done keeps it once it has a control. */
-    internal fun create() {
+    internal fun create(name: String = newName()) {
         if (!on || isFull()) return
-        editor = EditorState(GameLayout(GameControl.newId(), freeName(context.getString(R.string.gamelink_custom))))
+        editor = EditorState(GameLayout(GameControl.newId(), name.trim().take(GameLayout.MAX_NAME).ifEmpty { newName() }))
         screen = Screen.EDIT
         sync()
     }

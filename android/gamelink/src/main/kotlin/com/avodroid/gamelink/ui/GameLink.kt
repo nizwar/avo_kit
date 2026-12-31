@@ -51,6 +51,14 @@ object GameLinkTags {
     const val CUSTOM = "gamelink_custom"
     const val CLOSE = "gamelink_close"
     const val VIBRATE = "gamelink_vibrate"
+    const val SIZE = "gamelink_size"
+    const val TURN = "gamelink_turn"
+    const val ROTATION = "gamelink_rotation"
+    const val NAME = "gamelink_name"
+    const val NAME_DONE = "gamelink_name_done"
+    const val RENAME = "gamelink_rename"
+
+    fun shape(token: String) = "gamelink_shape_$token"
 
     fun control(id: String) = "gamelink_control_$id"
 
@@ -167,6 +175,7 @@ private fun PlayedControl(state: GameLinkState, engine: GameEngine, control: Gam
             control,
             engine.layout.pad,
             with(density) { rect.width.toDp() },
+            with(density) { rect.height.toDp() },
             pressed = { state.version >= 0 && engine.isPressed(control) },
             push = { if (state.version >= 0) engine.push(control) else 0f to 0f },
         )
