@@ -10,6 +10,11 @@ internal fun GameLayout.localized(context: Context): GameLayout {
         GameTemplates.ARROWS -> R.string.gamelink_template_arrows
         GameTemplates.DRIVING -> R.string.gamelink_template_driving
         GameTemplates.MOUSE -> R.string.gamelink_template_mouse
+        GameTemplates.TWO_STICKS -> R.string.gamelink_template_two_sticks
+        GameTemplates.ONE_STICK -> R.string.gamelink_template_one_stick
+        GameTemplates.RETRO -> R.string.gamelink_template_retro
+        GameTemplates.ARCADE -> R.string.gamelink_template_arcade
+        GameTemplates.TILT -> R.string.gamelink_template_tilt
         GameTemplates.GAMEPAD -> R.string.gamelink_pad_generic
         else -> null
     }
@@ -109,6 +114,16 @@ internal val GameControl.Type.title: Int
         GameControl.Type.DPAD -> R.string.gamelink_type_dpad
         GameControl.Type.MOUSE_AREA -> R.string.gamelink_type_mouse_area
         GameControl.Type.TOUCHPAD -> R.string.gamelink_type_touchpad
+    }
+
+internal val ControlShape.title: Int
+    get() = when (this) {
+        ControlShape.CIRCLE -> R.string.gamelink_shape_circle
+        ControlShape.RECTANGLE -> R.string.gamelink_shape_rectangle
+        ControlShape.PILL -> R.string.gamelink_shape_pill
+        ControlShape.DIAMOND -> R.string.gamelink_shape_diamond
+        ControlShape.TRIANGLE -> R.string.gamelink_shape_triangle
+        ControlShape.HEXAGON -> R.string.gamelink_shape_hexagon
     }
 
 internal val Directions.title: Int

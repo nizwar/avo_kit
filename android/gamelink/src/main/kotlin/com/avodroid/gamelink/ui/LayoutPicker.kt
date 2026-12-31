@@ -46,12 +46,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.avodroid.gamelink.GameLayout
 import com.avodroid.gamelink.GameLinkState
+import com.avodroid.gamelink.GameTemplates
 import com.avodroid.gamelink.R
 import com.avodroid.gamelink.title
 
 /** A card is at least as wide as its name's longest word, whatever the text size, and what stands beside the name. */
 private val CardAround = 62.dp
 private val CardName = 106.dp
+
+private val JOYSTICKS = GameTemplates.joysticks.map { it.id }.toSet()
 
 /** Every layout, the player's own first: a tap plays it. */
 @Composable
@@ -60,7 +63,10 @@ internal fun LayoutPicker(state: GameLinkState) {
     BackHandler { state.closePicker() }
     // The one whose card shows what can be done with it.
     var open by remember { mutableStateOf<String?>(null) }
-    val keyboard = state.templates.filter { it.pad == null }
+    var creating by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<GameLayout?>(null) }
+    val joysticks = state.templates.filter { it.id in JOYSTICKS }
+    val keyboard = state.templates.filter { it.pad == null && it.id !in JOYSTICKS }
     val controllers = state.templates.filter { it.pad != null }
     Column(
         Modifier
@@ -78,7 +84,7 @@ internal fun LayoutPicker(state: GameLinkState) {
             Label(stringResource(R.string.gamelink_layouts), look.title, look.text, Modifier.weight(1f).semantics { heading() })
             look.Button(
                 "+ " + stringResource(R.string.gamelink_custom),
-                state::create,
+                { creating = state.hasRoom() },
                 Modifier.testTag(GameLinkTags.CUSTOM),
                 GameLinkLook.ButtonKind.SECONDARY,
                 true,
@@ -99,19 +105,61 @@ internal fun LayoutPicker(state: GameLinkState) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.full) note { stringResource(R.string.gamelink_full, GameLayout.MAX_LAYOUTS) }
+            if (state.canVibrate) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SwitchRow(
+                        stringResource(R.string.gamelink_vibrate),
+                        state.vibrates,
+                        state::vibrate,
+                        Modifier.testTag(GameLinkTags.VIBRATE),
+                    )
+                }
+            }
             fun cards(layouts: List<GameLayout>) = items(layouts, key = { it.id }) { layout ->
-                LayoutCard(state, layout, open == layout.id, onOpen = { open = if (it) layout.id else null })
+                LayoutCard(state, layout, open == layout.id, onOpen = { open = if (it) layout.id else null }, onRename = {
+                    open = null
+                    renaming = layout
+                })
             }
             if (state.own.isNotEmpty()) {
                 section { stringResource(R.string.gamelink_layouts_mine) }
                 cards(state.own)
             }
-            section { stringResource(R.string.gamelink_layouts_keyboard) }
-            cards(keyboard)
+            val families = listOf(R.string.gamelink_layouts_joystick to joysticks, R.string.gamelink_layouts_keyboard to keyboard)
+            for ((title, layouts) in if (state.joystick) families else families.reversed()) {
+                section { stringResource(title) }
+                cards(layouts)
+            }
             section { stringResource(R.string.gamelink_layouts_controller) }
             if (!state.canShowPads) note { stringResource(R.string.gamelink_no_controller) }
             cards(controllers)
         }
+    }
+    if (creating) {
+        NameCard(
+            stringResource(R.string.gamelink_name_new),
+            "",
+            state.newName(),
+            stringResource(R.string.gamelink_create),
+            onName = {
+                creating = false
+                state.create(it)
+            },
+            onLeave = { creating = false },
+        )
+    }
+    renaming?.let { layout ->
+        NameCard(
+            stringResource(R.string.gamelink_rename),
+            layout.name,
+            layout.name,
+            stringResource(R.string.gamelink_save),
+            onName = {
+                renaming = null
+                state.rename(layout, it)
+            },
+            onLeave = { renaming = null },
+        )
     }
 }
 
@@ -125,7 +173,7 @@ private fun LazyGridScope.note(text: @Composable () -> String) = item(span = { G
 }
 
 @Composable
-private fun LayoutCard(state: GameLinkState, layout: GameLayout, open: Boolean, onOpen: (Boolean) -> Unit) {
+private fun LayoutCard(state: GameLinkState, layout: GameLayout, open: Boolean, onOpen: (Boolean) -> Unit, onRename: () -> Unit) {
     val look = LocalGameLinkLook.current
     val playable = state.canPlay(layout)
     val selected = state.layout?.id == layout.id
@@ -141,7 +189,7 @@ private fun LayoutCard(state: GameLinkState, layout: GameLayout, open: Boolean, 
             .semantics { if (selected) stateDescription = chosen },
     ) {
         if (open) {
-            CardActions(state, layout, onOpen)
+            CardActions(state, layout, onOpen, onRename)
         } else {
             LayoutPreview(
                 layout,
@@ -173,9 +221,9 @@ private fun LayoutCard(state: GameLinkState, layout: GameLayout, open: Boolean, 
     }
 }
 
-/** In place of the card's picture: edit, duplicate, delete (asked again). */
+/** In place of the card's picture: edit, rename, duplicate, delete (asked again). */
 @Composable
-private fun CardActions(state: GameLinkState, layout: GameLayout, onOpen: (Boolean) -> Unit) {
+private fun CardActions(state: GameLinkState, layout: GameLayout, onOpen: (Boolean) -> Unit, onRename: () -> Unit) {
     val look = LocalGameLinkLook.current
     var asking by remember { mutableStateOf(false) }
     Column(
@@ -203,6 +251,13 @@ private fun CardActions(state: GameLinkState, layout: GameLayout, onOpen: (Boole
             true,
         )
         if (!layout.isTemplate) {
+            look.Button(
+                stringResource(R.string.gamelink_rename),
+                onRename,
+                wide.testTag(GameLinkTags.RENAME),
+                GameLinkLook.ButtonKind.SECONDARY,
+                true,
+            )
             look.Button(stringResource(R.string.gamelink_duplicate), {
                 onOpen(false)
                 state.duplicate(layout)

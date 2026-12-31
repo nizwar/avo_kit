@@ -19,6 +19,10 @@ import kotlin.math.abs
  * when something of its own is over the controls ([covered]), when the screen
  * goes ([inBackground]) and when the connection was lost or came back; every
  * one of those lets go of everything first. Main thread.
+ *
+ * As a [joystick] there is no picture behind the controls: the player looks
+ * at the computer's screen, so the engine helps the thumbs find them, and the
+ * joystick layouts come first.
  */
 @Stable
 class GameLinkState(
@@ -29,6 +33,7 @@ class GameLinkState(
     private val scope: CoroutineScope,
     private val density: Float,
     internal val now: () -> Long = SystemClock::uptimeMillis,
+    val joystick: Boolean = false,
 ) {
     enum class Screen { PLAY, PICK, EDIT }
 
@@ -70,8 +75,14 @@ class GameLinkState(
     internal var full by mutableStateOf(false)
         private set
 
-    /** A control went down (haptics). */
-    internal var onPress: () -> Unit = {}
+    private val vibration = GameVibration(context)
+
+    /** The phone has a motor: there is something to switch. */
+    internal val canVibrate: Boolean get() = vibration.works
+
+    /** A tapped control vibrates. */
+    internal var vibrates by mutableStateOf(true)
+        private set
 
     private var area = GameEngine.Area(0f, 0f, 0f, 0f)
     private var isCovered = false
@@ -92,6 +103,7 @@ class GameLinkState(
                 before = ids
             }
         }
+        scope.launch { store.vibrates.collect { vibrates = it } }
     }
 
     // MARK: The host
@@ -182,6 +194,15 @@ class GameLinkState(
         scope.launch { store.update { kept -> kept.filter { it.id != layout.id } } }
     }
 
+    internal fun rename(layout: GameLayout, name: String) {
+        val next = name.trim().take(GameLayout.MAX_NAME)
+        if (next.isEmpty() || layout.isTemplate) return
+        fun List<GameLayout>.renamed() = map { if (it.id == layout.id) it.copy(name = next) else it }
+        own = own.renamed()
+        if (this.layout?.id == layout.id) this.layout?.let { use(it.copy(name = next)) }
+        scope.launch { store.update { it.renamed() } }
+    }
+
     private fun isFull(): Boolean {
         full = own.size >= GameLayout.MAX_LAYOUTS
         return full
@@ -200,6 +221,13 @@ class GameLinkState(
         return if (base !in taken) base else (2..GameLayout.MAX_LAYOUTS + 2).map { "$base $it" }.first { it !in taken }
     }
 
+    /** Turning it on shows at once how it feels. */
+    internal fun vibrate(on: Boolean) {
+        vibrates = on
+        if (on) vibration.click()
+        scope.launch { store.setVibrates(on) }
+    }
+
     // MARK: Editing
 
     /** Edits [target], what is played by default; a template as a copy of it, which is kept with Done. */
@@ -212,10 +240,16 @@ class GameLinkState(
         sync()
     }
 
+    /** Whether another layout fits; says so when none does. */
+    internal fun hasRoom(): Boolean = !isFull()
+
+    /** What a new layout is called unless the player names it. */
+    internal fun newName(): String = freeName(context.getString(R.string.gamelink_custom))
+
     /** Edits a layout with nothing on it yet; Done keeps it once it has a control. */
-    internal fun create() {
+    internal fun create(name: String = newName()) {
         if (!on || isFull()) return
-        editor = EditorState(GameLayout(GameControl.newId(), freeName(context.getString(R.string.gamelink_custom))))
+        editor = EditorState(GameLayout(GameControl.newId(), name.trim().take(GameLayout.MAX_NAME).ifEmpty { newName() }))
         screen = Screen.EDIT
         sync()
     }
@@ -229,19 +263,8 @@ class GameLinkState(
         own = if (own.any { it.id == result.id }) own.map { if (it.id == result.id) result else it } else own + result
         scope.launch {
             store.update { kept ->
-                if (kept.any { it.id == result.id }) {
-                    kept.map {
-                        if (it.id ==
-                            result.id
-                        ) {
-                            result
-                        } else {
-                            it
-                        }
-                    }
-                } else {
-                    kept + result
-                }
+                if (kept.none { it.id == result.id }) return@update kept + result
+                kept.map { if (it.id == result.id) result else it }
             }
         }
         if (canPlay(result)) {
@@ -317,9 +340,10 @@ class GameLinkState(
         layout = next
         before?.stop(unplug = next?.pad == null || next.pad != before.layout.pad)
         engine = next?.let { played ->
-            GameEngine(played, sink, density).also {
+            GameEngine(played, sink, density, eyesFree = joystick).also {
                 it.area = area
-                it.onPress = { onPress() }
+                it.onPress = { if (vibrates) vibration.click() }
+                it.onEdge = { if (vibrates) vibration.tick() }
             }
         }
         sync()

@@ -49,6 +49,64 @@ class GameEngineTest {
     }
 
     @Test
+    fun aButtonIsTouchedWhereItsShapeIs() {
+        fun hit(control: GameControl, x: Float, y: Float): Boolean {
+            val engine = keyboard(control)
+            return engine.down(1, 400f + x, 180f + y, 0).also { engine.up(1, 10) }
+        }
+
+        fun shaped(shape: ControlShape, width: Float, height: Float, rotation: Float = 0f) =
+            button("b", 0.5f, "key:B").copy(width = width, height = height, shape = shape, rotation = rotation)
+        // A wide pill: its ends, not above and below it.
+        val pill = shaped(ControlShape.PILL, 160f, 40f)
+        assertTrue(hit(pill, 78f, 0f))
+        assertFalse(hit(pill, 0f, 40f))
+        assertFalse("past its round end", hit(pill, 78f, 22f))
+        // Turned upright it is the other way round; at an angle it follows.
+        assertTrue(hit(pill.copy(rotation = 90f), 0f, 78f))
+        assertFalse(hit(pill.copy(rotation = 90f), 78f, 0f))
+        assertTrue("clockwise: right and down", hit(pill.copy(rotation = 45f), 50f, 50f))
+        assertFalse(hit(pill.copy(rotation = 45f), 50f, -50f))
+        // A rectangle has corners, a circle of the same size hasn't.
+        assertTrue(hit(shaped(ControlShape.RECTANGLE, 80f, 120f), 38f, 58f))
+        assertFalse(hit(shaped(ControlShape.CIRCLE, 80f, 120f), 38f, 58f))
+        // A triangle is wide at its base; turned over, at its top.
+        val triangle = shaped(ControlShape.TRIANGLE, 120f, 120f)
+        assertTrue(hit(triangle, 50f, 55f))
+        assertFalse(hit(triangle, 50f, -50f))
+        assertTrue(hit(triangle.copy(rotation = 180f), 50f, -55f))
+        assertFalse(hit(triangle.copy(rotation = 180f), 50f, 50f))
+        for (shape in ControlShape.entries) assertTrue("$shape", hit(shaped(shape, 60f, 90f, 30f), 0f, 0f))
+        assertFalse(hit(shaped(ControlShape.DIAMOND, 120f, 120f), 45f, 45f))
+        assertTrue(hit(shaped(ControlShape.HEXAGON, 120f, 120f), 40f, 40f))
+    }
+
+    @Test
+    fun aTurnedButtonIsWholeOnTheScreen() {
+        val area = GameEngine.Area(10f, 20f, 800f, 360f)
+        val pedal = GameControl("gas", Type.BUTTON, 1f, 1f, 60f, 200f, shape = ControlShape.RECTANGLE, rotation = 90f)
+        val rect = GameEngine.rect(pedal, area, 1f)
+        // Lying on its side: 200 wide and 60 high in the corner.
+        assertEquals(810f - 100f, rect.left + rect.width / 2, 0.01f)
+        assertEquals(380f - 30f, rect.top + rect.height / 2, 0.01f)
+        assertEquals(60f to 200f, rect.width to rect.height)
+    }
+
+    @Test
+    fun aTurnedDpadPushesWhereItsArrowsPoint() {
+        val engine = keyboard(GameControl("pad", Type.DPAD, 0.5f, 0.5f, 160f, directions = Directions.ARROWS, rotation = 90f))
+        // Its upper arrow points right now.
+        engine.down(1, 470f, 180f, 0)
+        assertEquals(setOf("Up"), sink.keys)
+        engine.move(1, 400f, 250f)
+        assertEquals(setOf("Right"), sink.keys)
+        engine.move(1, 330f, 180f)
+        assertEquals(setOf("Down"), sink.keys)
+        engine.up(1, 300)
+        assertTrue(sink.keys.isEmpty())
+    }
+
+    @Test
     fun aKeyTwoControlsPressGoesUpWithTheLast() {
         val engine = keyboard(
             button("one", 0.2f, "key:W"),
@@ -120,6 +178,133 @@ class GameEngineTest {
         // The button over the area gets its own touch.
         engine.down(2, 720f, 180f, 2000)
         assertEquals(1, sink.buttons)
+    }
+
+    @Test
+    fun aButtonOverTheMouseAreaAimsWhileItIsPressed() {
+        val engine = keyboard(
+            GameControl("look", Type.MOUSE_AREA, 0.75f, 0.5f, 0.5f, 1f, speed = 2f),
+            button("fire", 0.9f, "mouse:left"),
+            button("run", 0.7f, "key:Shift", hold = true),
+            button("jump", 0.1f, "key:Space"),
+        )
+        engine.down(1, 720f, 180f, 0)
+        // A thumb rolling on the button only presses.
+        engine.move(1, 723f, 180f)
+        assertEquals(0f, sink.movedX, 0f)
+        assertEquals(1, sink.buttons)
+        // What is beyond that counts, and every bit after it, off the button as well.
+        engine.move(1, 734f, 180f)
+        assertEquals(10 * GameEngine.POINTS_PER_DP * 2, sink.movedX, 0.01f)
+        engine.move(1, 733f, 100f)
+        assertEquals(9 * GameEngine.POINTS_PER_DP * 2, sink.movedX, 0.01f)
+        assertEquals(-80 * GameEngine.POINTS_PER_DP * 2, sink.movedY, 0.01f)
+        assertEquals("still firing", 1, sink.buttons)
+        // Another finger aims at the same time.
+        engine.down(2, 500f, 60f, 10)
+        engine.move(2, 520f, 60f)
+        assertEquals(29 * GameEngine.POINTS_PER_DP * 2, sink.movedX, 0.01f)
+        assertEquals(1, sink.buttons)
+        engine.up(1, 900)
+        assertEquals(0, sink.buttons)
+        engine.up(2, 900)
+        // One that stays held keeps held after the swipe.
+        engine.down(3, 560f, 180f, 1000)
+        engine.move(3, 580f, 180f)
+        engine.up(3, 1300)
+        assertEquals(setOf("Shift"), sink.keys)
+        val before = sink.movedX
+        // Beside the area a button only presses.
+        engine.down(4, 80f, 180f, 2000)
+        engine.move(4, 200f, 180f)
+        assertEquals(before, sink.movedX, 0f)
+        assertEquals(setOf("Shift", "Space"), sink.keys)
+    }
+
+    @Test
+    fun aTapIsFeltAndASwipeIsNot() {
+        var felt = 0
+        val engine = keyboard(GameControl("look", Type.MOUSE_AREA, 0.5f, 0.5f, 1f, 1f), button("fire", 0.9f, "mouse:left"))
+        engine.onPress = { felt++ }
+        engine.down(1, 720f, 180f, 0)
+        engine.move(1, 760f, 180f)
+        engine.up(1, 90)
+        assertEquals(1, felt)
+        engine.down(1, 200f, 100f, 1000)
+        engine.move(1, 260f, 100f)
+        engine.up(1, 1090)
+        assertEquals(1, felt)
+        engine.down(1, 200f, 100f, 2000)
+        engine.up(1, 2090)
+        assertEquals(2, felt)
+    }
+
+    @Test
+    fun withoutLookingAStickStartsWhereTheThumbLands() {
+        val stick = GameControl("s", Type.STICK, 0.25f, 0.5f, 160f, directions = Directions.WASD)
+        fun engine(eyesFree: Boolean) = GameEngine(GameLayout("test", "Test", controls = listOf(stick)), sink, eyesFree = eyesFree).apply {
+            area = GameEngine.Area(0f, 0f, 800f, 360f)
+            start()
+            sink.log.clear()
+        }
+        // Looking at the picture, the middle of the stick is where it is drawn.
+        engine(eyesFree = false).run {
+            down(1, 250f, 180f, 0)
+            assertEquals(setOf("D"), sink.keys)
+            assertEquals(0f to 0f, drift(stick))
+            up(1, 10)
+        }
+        var edges = 0
+        engine(eyesFree = true).run {
+            onEdge = { edges++ }
+            down(1, 250f, 200f, 0)
+            assertTrue("landing beside the middle pushes nothing", sink.keys.isEmpty())
+            assertEquals(50f to 20f, drift(stick))
+            move(1, 250f, 130f)
+            assertEquals(setOf("W"), sink.keys)
+            // Felt once each time it gets there, not all the while it is held there.
+            assertEquals(1, edges)
+            move(1, 252f, 120f)
+            assertEquals(1, edges)
+            move(1, 250f, 195f)
+            move(1, 250f, 100f)
+            assertEquals(2, edges)
+            // The next thumb lands somewhere else.
+            up(1, 10)
+            assertEquals(0f to 0f, drift(stick))
+            down(2, 160f, 180f, 20)
+            assertTrue(sink.keys.isEmpty())
+            assertEquals(-40f to 0f, drift(stick))
+            cancel()
+            assertEquals(0f to 0f, drift(stick))
+        }
+    }
+
+    @Test
+    fun withoutLookingATouchBesideAButtonIsStillTheNearestOne() {
+        val controls = listOf(button("a", 0.25f, "key:A"), button("b", 0.45f, "key:B"))
+        fun engine(eyesFree: Boolean, vararg more: GameControl) =
+            GameEngine(GameLayout("test", "Test", controls = controls + more), sink, eyesFree = eyesFree).apply {
+                area = GameEngine.Area(0f, 0f, 800f, 360f)
+                start()
+                sink.log.clear()
+            }
+        assertFalse(engine(eyesFree = false).down(1, 255f, 180f, 0))
+        engine(eyesFree = true).run {
+            assertTrue(down(1, 255f, 180f, 0))
+            assertEquals(setOf("A"), sink.keys)
+            assertTrue(down(2, 305f, 180f, 0))
+            assertEquals(setOf("A", "B"), sink.keys)
+            assertFalse("far from everything", down(3, 700f, 180f, 0))
+            cancel()
+        }
+        // An area under the finger is what it touched.
+        val look = GameControl("look", Type.MOUSE_AREA, 0.5f, 0.5f, 1f, 1f)
+        engine(eyesFree = true, look).run {
+            assertTrue(down(1, 255f, 180f, 0))
+            assertTrue(sink.keys.isEmpty())
+            cancel()
+        }
     }
 
     @Test

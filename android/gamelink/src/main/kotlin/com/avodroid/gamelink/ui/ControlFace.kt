@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -19,6 +21,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.avodroid.gamelink.ControlShape
 import com.avodroid.gamelink.GameControl
 import com.avodroid.gamelink.GameControl.Type
 import com.avodroid.gamelink.GameEngine
@@ -35,19 +40,24 @@ import com.avodroid.gamelink.GameLayout
 import com.avodroid.gamelink.PadKind
 import com.avodroid.gamelink.cap
 import com.avodroid.gamelink.name
+import com.avodroid.gamelink.turnedSize
 import kotlin.math.min
 
 /**
- * How a control looks over the picture, filling its box. [pressed] and
- * [push] are read while drawing, so a finger redraws only this.
+ * How a control looks over the picture, filling its box of [width] × [height],
+ * turned about its middle. [pressed] and [push] are read while drawing, so a
+ * finger redraws only this. On a joystick there is no picture to leave free:
+ * there it is [solid].
  */
 @Composable
 internal fun ControlFace(
     control: GameControl,
     pad: PadKind?,
     width: Dp,
+    height: Dp,
     pressed: () -> Boolean = { false },
     push: () -> Pair<Float, Float> = { 0f to 0f },
+    solid: Boolean = false,
 ) {
     val look = LocalGameLinkLook.current
     val context = LocalContext.current
@@ -56,19 +66,29 @@ internal fun ControlFace(
         Modifier
             .fillMaxSize()
             // A pressed one shows clearly however faint it is at rest.
-            .graphicsLayer { alpha = if (pressed()) maxOf(control.opacity, 0.85f) else control.opacity }
-            .drawBehind { face(control.type, look, pressed(), push()) },
+            .graphicsLayer {
+                val opacity = if (solid) (1f + control.opacity) / 2 else control.opacity
+                alpha = if (pressed()) maxOf(opacity, 0.85f) else opacity
+                rotationZ = control.rotation
+            }
+            .drawBehind { face(control, look, pressed(), push(), solid) },
         contentAlignment = if (control.type.isArea) Alignment.BottomCenter else Alignment.Center,
     ) {
         if (control.type != Type.BUTTON && !control.type.isArea) return@Box
+        val upright = Modifier.graphicsLayer {
+            rotationZ = control.capTurn
+            // A triangle's middle is nearer its base.
+            if (control.shape == ControlShape.TRIANGLE) translationY = height.toPx() * TRIANGLE_MIDDLE
+        }
         if (text in SYMBOLS) {
-            Canvas(Modifier.fillMaxSize()) { symbol(text, if (pressed()) look.onAccent else look.text) }
+            Canvas(upright.fillMaxSize()) { symbol(text, if (pressed()) look.onAccent else look.text) }
             return@Box
         }
         // The cap fits the control whatever the phone's text size: a bigger one is a bigger control.
-        val size = if (control.type.isArea) 12.dp else capSize(text, width)
+        val size = if (control.type.isArea) 12.dp else capSize(text, control, width, height)
         BasicText(
             text,
+            upright,
             style = look.cap.copy(fontSize = with(LocalDensity.current) { size.toSp() }, textAlign = TextAlign.Center),
             color = ColorProducer { if (pressed() && !control.type.isArea) look.onAccent else look.text },
             maxLines = 1,
@@ -77,16 +97,40 @@ internal fun ControlFace(
     }
 }
 
-/** The text size at which [text], as wide as the host's font makes it, stays clear of a round control's edge. */
+/** The turn that leaves what a button says readable: along the shape, or upright. */
+internal val GameControl.capTurn: Float
+    get() = when {
+        !shape.turnsText -> -rotation
+
+        // Never upside down.
+        rotation > 90f || rotation <= -90f -> 180f
+
+        else -> 0f
+    }
+
+private const val TRIANGLE_MIDDLE = 0.14f
+
+/** The text size at which [text], as wide as the host's font makes it, stays clear of the control's edge. */
 @Composable
-private fun capSize(text: String, width: Dp): Dp {
+private fun capSize(text: String, control: GameControl, width: Dp, height: Dp): Dp {
     val style = LocalGameLinkLook.current.cap.copy(fontSize = 100.sp)
     val measurer = rememberTextMeasurer()
     val sizes = remember(text, style) {
         measurer.measure(text, style, maxLines = 1, softWrap = false, density = Density(1f)).size.width /
             100f
     }
-    return minOf(width * 0.36f, width * 0.72f / sizes.coerceAtLeast(0.1f))
+    // Upright text on a turned one has the width that is there across the screen.
+    val (across, down) = if (control.shape.turnsText) {
+        width to height
+    } else {
+        turnedSize(width.value, height.value, control.rotation).let { (across, down) -> minOf(across, width.value * 1.2f).dp to down.dp }
+    }
+    val room = when (control.shape) {
+        ControlShape.TRIANGLE -> 0.46f
+        ControlShape.DIAMOND -> 0.56f
+        else -> 0.72f
+    }
+    return minOf(minOf(across, down) * (if (room < 0.72f) 0.3f else 0.36f), across * room / sizes.coerceAtLeast(0.1f))
 }
 
 /** PlayStation's four, drawn: as text they come from another font, thin beside the other caps. */
@@ -118,17 +162,49 @@ private fun DrawScope.symbol(name: String, color: Color) {
     }
 }
 
-private fun DrawScope.face(type: Type, look: GameLinkLook, pressed: Boolean, push: Pair<Float, Float>) {
+/** The outline of a button of [shape] over [size], its corners a little round, with [inset] left free all round. */
+internal fun outline(shape: ControlShape, size: Size, inset: Float = 0f): Path = Path().apply {
+    val box = Rect(inset, inset, size.width - inset, size.height - inset)
+    val round = box.minDimension
+    when (shape) {
+        ControlShape.CIRCLE -> addOval(box)
+
+        ControlShape.RECTANGLE -> addRoundRect(RoundRect(box, CornerRadius(round * 0.2f)))
+
+        ControlShape.PILL -> addRoundRect(RoundRect(box, CornerRadius(round / 2)))
+
+        else -> {
+            val corners = shape.corners.map { (x, y) -> box.center + Offset(x * box.width / 2, y * box.height / 2) }
+            val radius = round * 0.14f
+            corners.forEachIndexed { index, corner ->
+                val before = corners[(index + corners.size - 1) % corners.size] - corner
+                val after = corners[(index + 1) % corners.size] - corner
+                val from = corner + before * (radius / before.getDistance()).coerceAtMost(0.5f)
+                val to = corner + after * (radius / after.getDistance()).coerceAtMost(0.5f)
+                if (index == 0) moveTo(from.x, from.y) else lineTo(from.x, from.y)
+                quadraticTo(corner.x, corner.y, to.x, to.y)
+            }
+            close()
+        }
+    }
+}
+
+private fun DrawScope.face(control: GameControl, look: GameLinkLook, pressed: Boolean, push: Pair<Float, Float>, solid: Boolean) {
+    val type = control.type
+
+    // Darker than the picture under it, or lighter than the ground a joystick stands on.
+    fun under(darkness: Float) = if (solid) look.text.copy(alpha = darkness * 0.2f) else look.ground.copy(alpha = darkness)
     val line = 1.5.dp.toPx()
     val radius = size.minDimension / 2
     when (type) {
         Type.BUTTON -> {
-            drawCircle(if (pressed) look.accent else look.ground.copy(alpha = 0.62f), radius - line)
-            drawCircle(if (pressed) look.accent else look.text.copy(alpha = 0.55f), radius - line, style = Stroke(line))
+            val path = outline(control.shape, size, line)
+            drawPath(path, if (pressed) look.accent else under(0.62f))
+            drawPath(path, if (pressed) look.accent else look.text.copy(alpha = 0.55f), style = Stroke(line, join = StrokeJoin.Round))
         }
 
         Type.STICK -> {
-            drawCircle(look.ground.copy(alpha = 0.45f), radius - line)
+            drawCircle(under(0.45f), radius - line)
             drawCircle(look.text.copy(alpha = 0.4f), radius - line, style = Stroke(line))
             val knob = radius * 0.42f
             val travel = radius * GameEngine.STICK_TRAVEL
@@ -137,7 +213,7 @@ private fun DrawScope.face(type: Type, look: GameLinkLook, pressed: Boolean, pus
         }
 
         Type.DPAD -> {
-            drawCircle(look.ground.copy(alpha = 0.45f), radius - line)
+            drawCircle(under(0.45f), radius - line)
             drawCircle(look.text.copy(alpha = 0.4f), radius - line, style = Stroke(line))
             val lit = { on: Boolean -> if (on) look.accent else look.text.copy(alpha = 0.75f) }
             arrow(Offset(0f, -1f), lit(push.second > 0))
@@ -149,7 +225,7 @@ private fun DrawScope.face(type: Type, look: GameLinkLook, pressed: Boolean, pus
         Type.MOUSE_AREA, Type.TOUCHPAD -> {
             val corner = CornerRadius(min(16.dp.toPx(), radius))
             val inner = Size(size.width - line, size.height - line)
-            if (type == Type.TOUCHPAD) drawRoundRect(look.ground.copy(alpha = 0.55f), Offset(line / 2, line / 2), inner, corner)
+            if (type == Type.TOUCHPAD) drawRoundRect(under(0.55f), Offset(line / 2, line / 2), inner, corner)
             val edge = if (pressed) look.accent else look.text.copy(alpha = 0.55f)
             drawRoundRect(edge, Offset(line / 2, line / 2), inner, corner, style = Stroke(line))
         }
@@ -193,7 +269,9 @@ internal fun LayoutPreview(layout: GameLayout, modifier: Modifier = Modifier) {
             }
             val middle = at + Offset(rect.width / 2, rect.height / 2)
             if (control.type == Type.BUTTON) {
-                drawCircle(look.accent.copy(alpha = 0.75f), rect.width / 2, middle)
+                rotate(control.rotation, middle) {
+                    translate(at.x, at.y) { drawPath(outline(control.shape, box), look.accent.copy(alpha = 0.75f)) }
+                }
             } else {
                 drawCircle(look.text.copy(alpha = 0.18f), rect.width / 2, middle)
                 drawCircle(look.text.copy(alpha = 0.8f), rect.width * 0.2f, middle)

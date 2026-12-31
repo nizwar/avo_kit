@@ -7,6 +7,11 @@
     <string name="gamelink_template_arrows">Arrow Keys</string>
     <string name="gamelink_template_driving">Driving</string>
     <string name="gamelink_template_mouse">Mouse</string>
+    <string name="gamelink_template_two_sticks">Two Sticks</string>
+    <string name="gamelink_template_one_stick">One Stick</string>
+    <string name="gamelink_template_retro">Retro</string>
+    <string name="gamelink_template_arcade">Arcade</string>
+    <string name="gamelink_template_tilt">Tilt Racing</string>
     <string name="gamelink_label_fire">Fire</string>
     <string name="gamelink_label_aim">Aim</string>
     <string name="gamelink_label_jump">Jump</string>
@@ -60,7 +65,9 @@
     <string name="gamelink_cancel">Cancel</string>
     <string name="gamelink_layouts">Layouts</string>
     <string name="gamelink_custom">Custom</string>
+    <string name="gamelink_vibrate">Vibrate when tapped</string>
     <string name="gamelink_layouts_mine">My layouts</string>
+    <string name="gamelink_layouts_joystick">Joystick</string>
     <string name="gamelink_layouts_keyboard">Keyboard and mouse</string>
     <string name="gamelink_layouts_controller">Controllers</string>
     <string name="gamelink_no_controller">Avo Hub on this computer can’t act as a controller yet. Keyboard and mouse layouts work.</string>
@@ -101,7 +108,7 @@
     <string name="gamelink_width">Width</string>
     <string name="gamelink_height">Height</string>
     <string name="gamelink_opacity">Opacity</string>
-    <string name="gamelink_speed">Speed</string>
+    <string name="gamelink_speed">Sensitivity</string>
     <string name="gamelink_percent">%1$d%%</string>
     <string name="gamelink_times">%1$s×</string>
     <string name="gamelink_tab_keyboard">Keyboard</string>
@@ -110,4 +117,18 @@
     <string name="gamelink_move_right">Move right</string>
     <string name="gamelink_move_up">Move up</string>
     <string name="gamelink_move_down">Move down</string>
+    <string name="gamelink_shape">Shape</string>
+    <string name="gamelink_shape_circle">Circle</string>
+    <string name="gamelink_shape_rectangle">Rectangle</string>
+    <string name="gamelink_shape_pill">Pill</string>
+    <string name="gamelink_shape_diamond">Diamond</string>
+    <string name="gamelink_shape_triangle">Triangle</string>
+    <string name="gamelink_shape_hexagon">Hexagon</string>
+    <string name="gamelink_rotation">Rotation</string>
+    <string name="gamelink_degrees">%1$d°</string>
+    <string name="gamelink_rename">Rename</string>
+    <string name="gamelink_save">Save</string>
+    <string name="gamelink_create">Create</string>
+    <string name="gamelink_name_new">Name your layout</string>
+    <string name="gamelink_name_hint">The name of the game, for example.</string>
 </resources>

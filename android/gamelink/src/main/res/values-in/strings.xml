@@ -6,6 +6,11 @@
     <string name="gamelink_template_arrows">Tombol Panah</string>
     <string name="gamelink_template_driving">Balapan</string>
     <string name="gamelink_template_mouse">Mouse</string>
+    <string name="gamelink_template_two_sticks">Dua Stik</string>
+    <string name="gamelink_template_one_stick">Satu Stik</string>
+    <string name="gamelink_template_retro">Retro</string>
+    <string name="gamelink_template_arcade">Arcade</string>
+    <string name="gamelink_template_tilt">Balap Miring</string>
     <string name="gamelink_label_fire">Tembak</string>
     <string name="gamelink_label_aim">Bidik</string>
     <string name="gamelink_label_jump">Lompat</string>
@@ -59,7 +64,9 @@
     <string name="gamelink_cancel">Batal</string>
     <string name="gamelink_layouts">Tata Letak</string>
     <string name="gamelink_custom">Custom</string>
+    <string name="gamelink_vibrate">Getar saat diketuk</string>
     <string name="gamelink_layouts_mine">Tata letak saya</string>
+    <string name="gamelink_layouts_joystick">Joystick</string>
     <string name="gamelink_layouts_keyboard">Keyboard dan mouse</string>
     <string name="gamelink_layouts_controller">Controller</string>
     <string name="gamelink_no_controller">Avo Hub di komputer ini belum bisa menjadi controller. Tata letak keyboard dan mouse tetap bisa dipakai.</string>
@@ -100,7 +107,7 @@
     <string name="gamelink_width">Lebar</string>
     <string name="gamelink_height">Tinggi</string>
     <string name="gamelink_opacity">Kejernihan</string>
-    <string name="gamelink_speed">Kecepatan</string>
+    <string name="gamelink_speed">Sensitivitas</string>
     <string name="gamelink_percent">%1$d%%</string>
     <string name="gamelink_times">%1$s×</string>
     <string name="gamelink_tab_keyboard">Keyboard</string>
@@ -109,4 +116,18 @@
     <string name="gamelink_move_right">Geser ke kanan</string>
     <string name="gamelink_move_up">Geser ke atas</string>
     <string name="gamelink_move_down">Geser ke bawah</string>
+    <string name="gamelink_shape">Bentuk</string>
+    <string name="gamelink_shape_circle">Lingkaran</string>
+    <string name="gamelink_shape_rectangle">Persegi</string>
+    <string name="gamelink_shape_pill">Kapsul</string>
+    <string name="gamelink_shape_diamond">Belah ketupat</string>
+    <string name="gamelink_shape_triangle">Segitiga</string>
+    <string name="gamelink_shape_hexagon">Segi enam</string>
+    <string name="gamelink_rotation">Putaran</string>
+    <string name="gamelink_degrees">%1$d°</string>
+    <string name="gamelink_rename">Ganti Nama</string>
+    <string name="gamelink_save">Simpan</string>
+    <string name="gamelink_create">Buat</string>
+    <string name="gamelink_name_new">Beri nama tata letak</string>
+    <string name="gamelink_name_hint">Misalnya nama game-nya.</string>
 </resources>

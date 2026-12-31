@@ -3,8 +3,11 @@ package com.avodroid.gamelink.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,18 +29,32 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -45,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
@@ -54,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.avodroid.gamelink.ControlShape
 import com.avodroid.gamelink.Directions
 import com.avodroid.gamelink.EditorState
 import com.avodroid.gamelink.GameControl
@@ -66,7 +85,11 @@ import com.avodroid.gamelink.PadKind
 import com.avodroid.gamelink.R
 import com.avodroid.gamelink.name
 import com.avodroid.gamelink.title
+import com.avodroid.gamelink.turned
+import com.avodroid.gamelink.turnedSize
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
@@ -112,7 +135,7 @@ internal fun LayoutEditor(state: GameLinkState, editor: EditorState) {
         val controls = editor.shown
         for (control in controls.sortedBy { if (it.type.isArea) 0 else 1 }) {
             key(control.id) {
-                EditedControl(editor, control, area, onDrag = { dragging = it }, onSelect = {
+                EditedControl(editor, control, area, state.joystick, onDrag = { dragging = it }, onSelect = {
                     adding = false
                     editor.settings = false
                     editor.selected = control.id
@@ -120,6 +143,7 @@ internal fun LayoutEditor(state: GameLinkState, editor: EditorState) {
             }
         }
         val control = editor.control
+        if (control != null) Handles(editor, control, area) { dragging = it }
         val insets = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
         when {
             // Out of the way while a control is moved.
@@ -195,6 +219,7 @@ private fun EditedControl(
     editor: EditorState,
     control: GameControl,
     area: GameEngine.Area,
+    solid: Boolean,
     onDrag: (Boolean) -> Unit,
     onSelect: () -> Unit,
 ) {
@@ -203,17 +228,17 @@ private fun EditedControl(
     val context = LocalContext.current
     val rect = GameEngine.rect(control, area, density.density)
     val selected = editor.selected == control.id
-    val shape = if (control.type.isArea) look.cardShape else CircleShape
 
     fun move(dx: Float, dy: Float) {
         if (area.width <= 0f || area.height <= 0f) return
         editor.change(control.id) {
-            // From where it is now (several moves may come in one frame), which is always whole on the screen.
+            // From where it is now (several moves may come in one frame), which is always whole on the screen as it is turned.
             val place = GameEngine.rect(it, area, density.density)
+            val (width, height) = turnedSize(place.width, place.height, it.rotation)
             val x = place.left + place.width / 2 + dx - area.left
             val y = place.top + place.height / 2 + dy - area.top
-            val halfWidth = (place.width / 2).coerceAtMost(area.width / 2)
-            val halfHeight = (place.height / 2).coerceAtMost(area.height / 2)
+            val halfWidth = (width / 2).coerceAtMost(area.width / 2)
+            val halfHeight = (height / 2).coerceAtMost(area.height / 2)
             it.copy(
                 x = x.coerceIn(halfWidth, area.width - halfWidth) / area.width,
                 y = y.coerceIn(halfHeight, area.height - halfHeight) / area.height,
@@ -231,32 +256,206 @@ private fun EditedControl(
     Box(
         Modifier
             .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
-            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
-            .testTag(GameLinkTags.control(control.id))
-            .then(if (selected) Modifier.border(2.dp, look.accent, shape) else Modifier)
-            .semantics {
-                contentDescription = name
-                customActions = moves
-                onClick {
-                    onSelect()
-                    true
-                }
-            }
-            .pointerInput(control.id) { detectTapGestures { onSelect() } }
-            .pointerInput(control.id, area) {
-                detectDragGestures(
-                    onDragStart = { onDrag(true) },
-                    onDragEnd = { onDrag(false) },
-                    onDragCancel = { onDrag(false) },
-                ) { change, amount ->
-                    change.consume()
-                    move(amount.x, amount.y)
-                }
-            },
+            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
     ) {
         // Never too faint to find here.
-        ControlFace(control.copy(opacity = control.opacity.coerceAtLeast(0.45f)), editor.draft.pad, with(density) { rect.width.toDp() })
+        ControlFace(
+            control.copy(opacity = control.opacity.coerceAtLeast(0.45f)),
+            editor.draft.pad,
+            with(density) { rect.width.toDp() },
+            with(density) { rect.height.toDp() },
+            solid = solid,
+        )
+        // What is touched is turned with it.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = control.rotation }
+                .testTag(GameLinkTags.control(control.id))
+                .drawBehind { if (selected) selection(control, look) }
+                .semantics {
+                    contentDescription = name
+                    customActions = moves
+                    onClick {
+                        onSelect()
+                        true
+                    }
+                }
+                .pointerInput(control.id) { detectTapGestures { onSelect() } }
+                .pointerInput(control.id, area, control.rotation) {
+                    detectDragGestures(
+                        onDragStart = { onDrag(true) },
+                        onDragEnd = { onDrag(false) },
+                        onDragCancel = { onDrag(false) },
+                    ) { change, amount ->
+                        change.consume()
+                        val (x, y) = turned(amount.x, amount.y, control.rotation)
+                        move(x, y)
+                    }
+                },
+        )
     }
+}
+
+private fun DrawScope.selection(control: GameControl, look: GameLinkLook) {
+    val line = Stroke(2.dp.toPx(), join = StrokeJoin.Round)
+    if (control.type.isArea) {
+        drawOutline(look.cardShape.createOutline(size, layoutDirection, this), look.accent, style = line)
+    } else {
+        drawPath(outline(control.shape, size, line.width / 2), look.accent, style = line)
+    }
+}
+
+/** On the picked control: drag its corner to size it, and the one above it to turn it. */
+@Composable
+private fun Handles(editor: EditorState, control: GameControl, area: GameEngine.Area, onDrag: (Boolean) -> Unit) {
+    val density = LocalDensity.current.density
+
+    fun now() = editor.control ?: control
+
+    fun middle(): Offset = GameEngine.rect(now(), area, density).let { Offset(it.left + it.width / 2, it.top + it.height / 2) }
+
+    /** From its middle to the corner that sizes it, or to the handle that turns it, on the screen. */
+    fun corner(): Offset = GameEngine.rect(now(), area, density)
+        .let { turned(it.width / 2, it.height / 2, now().rotation) }.let { (x, y) -> Offset(x, y) }
+
+    fun top(): Offset {
+        val reach = GameEngine.rect(now(), area, density).height / 2 + HANDLE_AWAY_DP * density
+        val (x, y) = turned(0f, -reach, now().rotation)
+        // Below it when there is no room above.
+        return if ((middle() + Offset(x, y)).y >= area.top) Offset(x, y) else Offset(-x, -y)
+    }
+    if (control.type.turns) {
+        var from by remember(control.id) { mutableFloatStateOf(0f) }
+        var angle by remember(control.id) { mutableFloatStateOf(0f) }
+        Handle(middle() + top(), area, GameLinkTags.TURN, onDrag, { finger ->
+            from = now().rotation
+            angle = degrees(finger - middle())
+        }, { finger ->
+            editor.change(control.id) { it.copy(rotation = snapped(from + degrees(finger - middle()) - angle)) }
+        }) { turnIcon(it) }
+    }
+    var grab by remember(control.id) { mutableStateOf(Offset.Zero) }
+    Handle(middle() + corner(), area, GameLinkTags.SIZE, onDrag, { finger -> grab = finger - middle() - corner() }, { finger ->
+        val to = finger - grab - middle()
+        editor.change(control.id) {
+            val (x, y) = turned(to.x, to.y, -it.rotation)
+            // Past the middle is as small as it gets, not bigger again.
+            it.sized(x.coerceAtLeast(0f) * 2, y.coerceAtLeast(0f) * 2, area, density)
+        }
+    }) { sizeIcon(it) }
+}
+
+/** [width] × [height] pixels as what this control keeps: shares for the areas, dp for the others, nearly as high as wide as just that. */
+private fun GameControl.sized(width: Float, height: Float, area: GameEngine.Area, density: Float): GameControl = when {
+    type.isArea -> copy(width = width / area.width, height = height / area.height)
+
+    type != Type.BUTTON -> (maxOf(width, height) / density).roundToInt().toFloat().let { copy(width = it, height = it) }
+
+    else -> {
+        val across = (width / density).roundToInt().toFloat()
+        val down = (height / density).roundToInt().toFloat()
+        if (abs(across - down) <=
+            SAME_DP
+        ) {
+            maxOf(across, down).let { copy(width = it, height = it) }
+        } else {
+            copy(width = across, height = down)
+        }
+    }
+}
+
+private fun degrees(to: Offset): Float = Math.toDegrees(atan2(to.y, to.x).toDouble()).toFloat()
+
+/** Whole degrees, and exactly every 45 when it is near. */
+private fun snapped(degrees: Float): Float {
+    val eighth = (degrees / 45f).roundToInt() * 45f
+    return GameControl.turn(if (abs(degrees - eighth) <= SNAP_DEGREES) eighth else degrees.roundToInt().toFloat())
+}
+
+private const val HANDLE_AWAY_DP = 30f
+private const val SAME_DP = 3f
+private const val SNAP_DEGREES = 4f
+
+/** A round knob at [at], on the screen even when what it belongs to reaches past it; tells where the finger is. */
+@Composable
+private fun Handle(
+    at: Offset,
+    area: GameEngine.Area,
+    tag: String,
+    onDrag: (Boolean) -> Unit,
+    onStart: (Offset) -> Unit,
+    onMove: (Offset) -> Unit,
+    icon: DrawScope.(Color) -> Unit,
+) {
+    val look = LocalGameLinkLook.current
+    val half = with(LocalDensity.current) { 22.dp.toPx() }
+    val place = Offset(
+        at.x.coerceIn(area.left + half, maxOf(area.left + half, area.left + area.width - half)) - half,
+        at.y.coerceIn(area.top + half, maxOf(area.top + half, area.top + area.height - half)) - half,
+    )
+    val current by rememberUpdatedState(place)
+    val start by rememberUpdatedState(onStart)
+    val move by rememberUpdatedState(onMove)
+    Box(
+        Modifier
+            .offset { IntOffset(place.x.roundToInt(), place.y.roundToInt()) }
+            .size(44.dp)
+            .testTag(tag)
+            .pointerInput(tag) {
+                // From the first pixel on: a handle is only ever dragged.
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    var finger = current + down.position
+                    var dragged = false
+                    start(finger)
+                    drag(down.id) { change ->
+                        if (!dragged) onDrag(true)
+                        dragged = true
+                        finger += change.positionChange()
+                        change.consume()
+                        move(finger)
+                    }
+                    if (dragged) onDrag(false)
+                }
+            }
+            .drawBehind {
+                drawCircle(look.panel, 14.dp.toPx())
+                drawCircle(look.accent, 14.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+                icon(look.text)
+            },
+    )
+}
+
+private fun DrawScope.sizeIcon(color: Color) {
+    val line = 1.6.dp.toPx()
+    val reach = 5.dp.toPx()
+    drawLine(color, center - Offset(reach, reach), center + Offset(reach, reach), line, StrokeCap.Round)
+    for (side in listOf(-1f, 1f)) {
+        val tip = center + Offset(reach, reach) * side
+        drawLine(color, tip, tip - Offset(reach * 0.95f, 0f) * side, line, StrokeCap.Round)
+        drawLine(color, tip, tip - Offset(0f, reach * 0.95f) * side, line, StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.turnIcon(color: Color) {
+    val line = 1.6.dp.toPx()
+    val radius = 5.5.dp.toPx()
+    drawArc(
+        color,
+        -40f,
+        280f,
+        false,
+        center - Offset(radius, radius),
+        Size(radius, radius) * 2f,
+        style = Stroke(line, cap = StrokeCap.Round),
+    )
+    // The arrowhead where the arc begins, pointing back along it.
+    val (x, y) = turned(radius, 0f, -40f)
+    val tip = center + Offset(x, y)
+    drawLine(color, tip, tip + Offset(-4.dp.toPx(), 0.4.dp.toPx()), line, StrokeCap.Round)
+    drawLine(color, tip, tip + Offset(0.6.dp.toPx(), -4.dp.toPx()), line, StrokeCap.Round)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -411,6 +610,7 @@ private fun ControlPanel(editor: EditorState, control: GameControl, onChoose: ()
                     bare.name(context, pad)
                 },
             ) { text -> change { it.copy(label = text) } }
+            ShapeChoices(control.shape) { shape -> change { it.copy(shape = shape) } }
             SwitchRow(
                 stringResource(R.string.gamelink_hold),
                 control.hold,
@@ -434,19 +634,39 @@ private fun ControlPanel(editor: EditorState, control: GameControl, onChoose: ()
         Type.TOUCHPAD -> Unit
     }
     if (control.type == Type.MOUSE_AREA || (control.type == Type.STICK && control.directions == Directions.MOUSE)) {
-        SpeedRow(control.speed) { speed -> change { it.copy(speed = speed) } }
+        SpeedRow(control.speed, GameControl.speeds(control.type)) { speed -> change { it.copy(speed = speed) } }
     }
     val sizes = GameControl.sizes(control.type)
     if (control.type.isArea) {
         PercentRow(stringResource(R.string.gamelink_width), control.width, sizes) { width -> change { it.copy(width = width) } }
         PercentRow(stringResource(R.string.gamelink_height), control.height, sizes) { height -> change { it.copy(height = height) } }
     } else {
-        SliderRow(stringResource(R.string.gamelink_size), control.width, sizes, 4f, "${control.width.roundToInt()}") { size ->
-            change { it.copy(width = size, height = size) }
+        val size = maxOf(control.width, control.height)
+        SliderRow(stringResource(R.string.gamelink_size), size, sizes, 4f, "${size.roundToInt()}") { next -> change { it.scaledTo(next) } }
+        if (control.type == Type.BUTTON) {
+            SliderRow(stringResource(R.string.gamelink_width), control.width, sizes, 4f, "${control.width.roundToInt()}") { width ->
+                change { it.copy(width = width) }
+            }
+            SliderRow(stringResource(R.string.gamelink_height), control.height, sizes, 4f, "${control.height.roundToInt()}") { height ->
+                change { it.copy(height = height) }
+            }
         }
     }
-    PercentRow(stringResource(R.string.gamelink_opacity), control.opacity, GameControl.MIN_OPACITY..1f) { opacity ->
-        change { it.copy(opacity = opacity) }
+    if (control.type.turns) {
+        SliderRow(
+            stringResource(R.string.gamelink_rotation),
+            control.rotation,
+            -180f..180f,
+            5f,
+            stringResource(R.string.gamelink_degrees, control.rotation.roundToInt()),
+            Modifier.testTag(GameLinkTags.ROTATION),
+        ) { rotation -> change { it.copy(rotation = rotation) } }
+    }
+    // A mouse area isn't drawn while playing.
+    if (control.type != Type.MOUSE_AREA) {
+        PercentRow(stringResource(R.string.gamelink_opacity), control.opacity, GameControl.MIN_OPACITY..1f) { opacity ->
+            change { it.copy(opacity = opacity) }
+        }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         look.Button(
@@ -463,6 +683,40 @@ private fun ControlPanel(editor: EditorState, control: GameControl, onChoose: ()
             GameLinkLook.ButtonKind.DESTRUCTIVE,
             true,
         )
+    }
+}
+
+/** The shapes themselves to choose from. */
+@Composable
+private fun ShapeChoices(shape: ControlShape, onChange: (ControlShape) -> Unit) {
+    val look = LocalGameLinkLook.current
+    Choices(stringResource(R.string.gamelink_shape)) {
+        for (each in ControlShape.entries) {
+            val name = stringResource(each.title)
+            val chosen = each == shape
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(look.fieldShape)
+                    .background(if (chosen) look.selection else look.field)
+                    .border(1.dp, if (chosen) look.accent.copy(alpha = 0.5f) else Color.Transparent, look.fieldShape)
+                    .testTag(GameLinkTags.shape(each.token))
+                    .selectable(chosen, role = Role.RadioButton) { onChange(each) }
+                    .semantics { contentDescription = name }
+                    .drawBehind {
+                        // A wide one says better what these two are.
+                        val height = if (each.turnsText) 15.dp.toPx() else 22.dp.toPx()
+                        val box = Size(24.dp.toPx(), height)
+                        translate((size.width - box.width) / 2, (size.height - box.height) / 2) {
+                            drawPath(
+                                outline(each, box),
+                                if (chosen) look.accentText else look.text,
+                                style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round),
+                            )
+                        }
+                    },
+            )
+        }
     }
 }
 
@@ -509,7 +763,7 @@ private fun LayoutPanel(state: GameLinkState, editor: EditorState) {
         }
     }
     if (motion.use == GameMotion.Use.LOOK || motion.use == GameMotion.Use.STEER) {
-        SpeedRow(motion.speed) { speed -> editor.change { it.copy(motion = it.motion.copy(speed = speed)) } }
+        SpeedRow(motion.speed, GameMotion.SPEEDS) { speed -> editor.change { it.copy(motion = it.motion.copy(speed = speed)) } }
     }
     if (motion.use == GameMotion.Use.LOOK) {
         SwitchRow(
@@ -542,10 +796,10 @@ private fun TextRow(title: String, text: String, longest: Int, placeholder: Stri
 }
 
 @Composable
-private fun SpeedRow(speed: Float, onChange: (Float) -> Unit) = SliderRow(
+private fun SpeedRow(speed: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) = SliderRow(
     stringResource(R.string.gamelink_speed),
     speed,
-    GameControl.SPEEDS,
+    range,
     0.1f,
     stringResource(R.string.gamelink_times, String.format(Locale.getDefault(), "%.1f", speed)),
     onChange = onChange,
@@ -556,34 +810,14 @@ private fun PercentRow(title: String, share: Float, range: ClosedFloatingPointRa
     SliderRow(title, share, range, 0.05f, stringResource(R.string.gamelink_percent, (share * 100).roundToInt()), onChange = onChange)
 
 /** A question in the middle, over everything. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Question(text: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) {
     val look = LocalGameLinkLook.current
-    Box(
-        Modifier.fillMaxSize().background(look.ground.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { onNo() } },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .padding(24.dp)
-                .widthIn(max = 380.dp)
-                .clip(look.panelShape)
-                .background(look.panel)
-                .border(1.dp, look.hairline, look.panelShape)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Label(text, look.heading, look.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            FlowRow(
-                Modifier.align(Alignment.End),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                look.Button(yes, onYes, Modifier, GameLinkLook.ButtonKind.DESTRUCTIVE, true)
-                look.Button(no, onNo, Modifier, GameLinkLook.ButtonKind.PRIMARY, true)
-            }
+    MiddleCard(onNo) {
+        Label(text, look.heading, look.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        CardButtons {
+            look.Button(yes, onYes, Modifier, GameLinkLook.ButtonKind.DESTRUCTIVE, true)
+            look.Button(no, onNo, Modifier, GameLinkLook.ButtonKind.PRIMARY, true)
         }
     }
 }
